@@ -1,0 +1,220 @@
+"""E4 — Когнитивно натоварване и задържане на вниманието.
+
+Изследователски въпрос: как четимостта и лексикалната сложност на заглавието
+се отнасят към ангажираността, и линейна ли е тази връзка?
+
+Хипотезата от литературата е за обърнато U: твърде простото не задържа
+внимание, твърде сложното изисква усилие, което читателят не инвестира. Затова
+експериментът явно сравнява линейна срещу квадратична спецификация, вместо да
+докладва само корелация.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .. import viz
+from ..features.text import TEXT_FEATURE_GROUPS
+from ..pipeline import AnalysisData
+from ..stats import adjust_p_values, correlation
+from .base import Experiment, ExperimentResult, Param
+
+LOAD_FEATURES = TEXT_FEATURE_GROUPS["load"]
+
+
+class CognitiveLoadExperiment(Experiment):
+    id = "E3"
+    title = "Когнитивно натоварване и задържане на вниманието"
+    question = (
+        "Съществува ли немонотонна (обърнато U) връзка между когнитивното "
+        "натоварване на текста и получената ангажираност?"
+    )
+    modalities = ("текст",)
+    construct = "когнитивно натоварване"
+    requires = ("метрики за ангажираност",)
+
+    params = (
+        Param(
+            "index",
+            "Индекс на натоварването",
+            "select",
+            default="t_lix",
+            options=LOAD_FEATURES,
+            help="LIX е езиково-агностичен и работи за de/en/bg.",
+        ),
+        Param(
+            "target",
+            "Целева променлива",
+            "select",
+            default="y_age_adjusted",
+            options=["y_age_adjusted", "y_relative", "y_log_engagement"],
+        ),
+        Param(
+            "control_outlet",
+            "Контролирай за източник",
+            "bool",
+            default=True,
+            help="Премахва разликите между медиите, за да не се бърка стил с обхват.",
+        ),
+        Param("bins", "Брой квантили за графиката", "int", default=10, minimum=4, maximum=20),
+    )
+
+    def run(self, data: AnalysisData, **params) -> ExperimentResult:
+        blocked = self._needs_engagement(data)
+        if blocked:
+            return blocked
+
+        options = self.resolve_params(params)
+        frame = data.frame
+        index_column = options["index"]
+        target_column = options["target"]
+
+        if index_column not in frame.columns:
+            return self._insufficient(f"липсва признак `{index_column}`")
+
+        work = frame[[index_column, target_column, "outlet_name", "platform"]].dropna()
+        if len(work) < 60:
+            return self._insufficient(f"твърде малко наблюдения ({len(work)})")
+
+        x = work[index_column].to_numpy(dtype=float)
+        y = work[target_column].to_numpy(dtype=float)
+
+        if options["control_outlet"]:
+            # Изваждаме средното на източника — остава вътрешноизточникова вариация.
+            y = y - work.groupby("outlet_name")[target_column].transform("mean").to_numpy()
+            x = x - work.groupby("outlet_name")[index_column].transform("mean").to_numpy()
+
+        linear, quadratic, comparison = _fit_specifications(x, y)
+
+        # Корелации на всички признаци за натоварване — с корекция за множественост.
+        rows = []
+        for feature in LOAD_FEATURES:
+            if feature not in frame.columns or frame[feature].nunique(dropna=True) <= 1:
+                continue
+            result = correlation(
+                frame[feature], frame[target_column], seed=self.config.project.random_seed
+            )
+            rows.append(
+                {
+                    "признак": feature,
+                    "n": result.n,
+                    "Spearman ρ": round(result.effect_size, 4),
+                    "95% ДИ": f"[{result.ci[0]:.3f}; {result.ci[1]:.3f}]" if result.ci else "—",
+                    "p": result.p_value,
+                }
+            )
+        correlations = pd.DataFrame(rows)
+        if not correlations.empty:
+            correlations["p (коригирано)"] = adjust_p_values(
+                correlations["p"], self.config.stats.multiple_testing
+            )
+            correlations["значимо"] = (
+                correlations["p (коригирано)"] < self.config.stats.alpha
+            )
+
+        tables = {
+            "Спецификации на връзката": comparison,
+            "Корелации на признаците за натоварване": correlations,
+        }
+
+        plot_frame = pd.DataFrame({index_column: x, target_column: y})
+        figures = {
+            "Форма на връзката": viz.binned_means(
+                plot_frame, index_column, target_column,
+                bins=int(options["bins"]),
+                title=f"{target_column} по квантили на {index_column}",
+            ),
+            "Разсейване": viz.scatter_with_trend(
+                plot_frame, index_column, target_column,
+                title="Разсейване с LOWESS тренд",
+            ),
+        }
+
+        is_inverted_u = (
+            quadratic["beta2"] < 0
+            and quadratic["p2"] < self.config.stats.alpha
+            and _peak_inside_range(quadratic, x)
+        )
+        verdict = (
+            "Данните подкрепят обърнато-U връзка"
+            if is_inverted_u
+            else "Данните не подкрепят обърнато-U връзка"
+        )
+
+        notes = list(data.notes)
+        if options["control_outlet"]:
+            notes.append("Стойностите са центрирани по източник — интерпретацията е вътрешно-медийна.")
+        if not is_inverted_u and quadratic["p2"] >= self.config.stats.alpha:
+            notes.append(
+                "Квадратичният член не е значим — линейната спецификация е достатъчна."
+            )
+
+        return self._result(
+            summary=(
+                f"{verdict}: R²(линеен) = {linear['r2']:.4f}, "
+                f"R²(квадратичен) = {quadratic['r2']:.4f}, "
+                f"ΔR² = {quadratic['r2'] - linear['r2']:+.4f} "
+                f"(β₂ = {quadratic['beta2']:+.4f}, p = {quadratic['p2']:.4f})."
+            ),
+            metrics={
+                "R² линеен": linear["r2"],
+                "R² квадратичен": quadratic["r2"],
+                "ΔR²": quadratic["r2"] - linear["r2"],
+                "β₂ (квадратичен член)": quadratic["beta2"],
+                "p (β₂)": quadratic["p2"],
+                "n": float(len(work)),
+            },
+            tables=tables,
+            figures=figures,
+            notes=notes,
+            params=options,
+        )
+
+
+def _fit_specifications(x: np.ndarray, y: np.ndarray) -> tuple[dict, dict, pd.DataFrame]:
+    """Сравнява линейна и квадратична регресия чрез OLS."""
+    import statsmodels.api as sm
+
+    design_linear = sm.add_constant(x.reshape(-1, 1))
+    fit_linear = sm.OLS(y, design_linear).fit()
+
+    design_quad = sm.add_constant(np.column_stack([x, x**2]))
+    fit_quad = sm.OLS(y, design_quad).fit()
+
+    linear = {"r2": float(fit_linear.rsquared), "beta1": float(fit_linear.params[1])}
+    quadratic = {
+        "r2": float(fit_quad.rsquared),
+        "beta1": float(fit_quad.params[1]),
+        "beta2": float(fit_quad.params[2]),
+        "p2": float(fit_quad.pvalues[2]),
+    }
+
+    comparison = pd.DataFrame(
+        [
+            {
+                "спецификация": "линейна",
+                "R²": round(linear["r2"], 4),
+                "β₁": round(linear["beta1"], 4),
+                "β₂": "—",
+                "AIC": round(float(fit_linear.aic), 1),
+            },
+            {
+                "спецификация": "квадратична",
+                "R²": round(quadratic["r2"], 4),
+                "β₁": round(quadratic["beta1"], 4),
+                "β₂": round(quadratic["beta2"], 4),
+                "AIC": round(float(fit_quad.aic), 1),
+            },
+        ]
+    )
+    return linear, quadratic, comparison
+
+
+def _peak_inside_range(quadratic: dict, x: np.ndarray) -> bool:
+    """Върхът на параболата трябва да е в наблюдавания диапазон, иначе „U“ е артефакт."""
+    if quadratic["beta2"] == 0:
+        return False
+    peak = -quadratic["beta1"] / (2 * quadratic["beta2"])
+    low, high = np.percentile(x, [5, 95])
+    return bool(low <= peak <= high)

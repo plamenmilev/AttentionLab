@@ -1,0 +1,16 @@
+# Локални ембединги — нужни за S4 (кросплатформена адаптация), S5 (теми) и
+# S7 (кросмодална съгласуваност).
+#
+# Внимание: това дърпа PyTorch (~2 GB):
+#
+#     .venv\Scripts\activate
+#     pip install -r requirements-embeddings.txt
+#
+# При първото пускане се теглят и самите модели от Hugging Face
+# (~0.5 GB за текстовия, ~0.6 GB за CLIP) в `~/.cache/huggingface`.
+#
+# Без тях проектът работи, но S4, S5 и S7 се отказват с обяснение, а
+# `embeddings.provider: tfidf` в config.yaml дава груб заместител за S5.
+
+sentence-transformers>=3.0
+torch>=2.2

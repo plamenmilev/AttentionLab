@@ -1,0 +1,302 @@
+"""B1 — Лонгитюден TF-IDF и ентропиен анализ на уеб заглавията (5 години).
+
+Съответства на B1 от пътната карта (Глава 3, т. 3.2): проверява подхипотезата
+за усложняване на текстовите рамки и засилване на когнитивните стимулатори.
+
+Три независими мерки, за да не виси изводът на една:
+
+1. **TF-IDF по години** — кои термини набират тежест и кои я губят.
+2. **Лексикална ентропия** — свива ли се речникът, или се разнообразява.
+3. **Сензационни маркери** — расте ли делът на заглавията с кликбейт лексика.
+
+Ентропията е нормализирана: суровата расте с размера на речника, а годините
+имат различен брой публикации и без нормализация не са сравними.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .. import viz
+from ..loaders import load_window
+from ..nlp import lexical_stats, normalized_entropy, preprocess
+from ..pipeline import AnalysisData
+from .base import Experiment, ExperimentResult, Param
+
+# Сензационни маркери — основи, търсени в оригиналното заглавие (не в лемите),
+# защото ГЛАВНИТЕ БУКВИ са част от сигнала.
+SENSATIONAL_MARKERS = [
+    "шок", "потрес", "скандал", "ужас", "разкри", "сензац", "невероятн",
+    "смая", "изумител", "апокалип", "кошмар", "трагед", "паник", "хаос",
+    "взрив", "експлоз", "край на", "вижте", "гледайте", "внимание",
+    "извънредн", "спешн", "последн минут", "не пропускайте", "ето защо",
+    "ето как", "истинат за", "тайнат", "какво се случи",
+]
+
+
+class LongitudinalExperiment(Experiment):
+    id = "B1"
+    title = "Лонгитюден TF-IDF и ентропиен анализ (5 години)"
+    question = (
+        "Усложняват ли се текстовите рамки във времето и засилват ли се "
+        "когнитивните стимулатори в заглавията?"
+    )
+    modalities = ("текст",)
+    construct = "усложняване на рамките"
+
+    params = (
+        Param(
+            "platform",
+            "Платформа",
+            "select",
+            default="web",
+            options=["web", "facebook", "youtube"],
+            help="Само уеб корпусът покрива пълните пет години.",
+        ),
+        Param(
+            "top_terms",
+            "Брой термини с най-голям ръст",
+            "int",
+            default=50,
+            minimum=10,
+            maximum=200,
+            step=10,
+        ),
+        Param(
+            "max_per_year",
+            "Таван на записите за година",
+            "int",
+            default=60000,
+            minimum=5000,
+            maximum=500000,
+            step=5000,
+            help="Изравнява годините — иначе TF-IDF отразява обема, не езика.",
+        ),
+        Param("min_df", "Минимум документи за термин", "int", default=20, minimum=2, maximum=500, step=2),
+        Param("by_outlet", "Добави разрез по медии", "bool", default=True),
+    )
+
+    def run(self, data: AnalysisData, **params) -> ExperimentResult:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+
+        options = self.resolve_params(params)
+
+        try:
+            frame = load_window(options["platform"], self.config, months_back=600)
+        except (KeyError, FileNotFoundError) as exc:
+            return self._insufficient(str(exc))
+
+        frame = frame.dropna(subset=["title", "published_at"])
+        frame["година"] = pd.to_datetime(frame["published_at"], utc=True).dt.tz_convert(
+            self.config.project.timezone
+        ).dt.year
+
+        # Годините с частично покритие изкривяват всяко сравнение.
+        counts = frame["година"].value_counts().sort_index()
+        complete = counts[counts >= counts.max() * 0.3].index
+        frame = frame[frame["година"].isin(complete)]
+
+        years = sorted(frame["година"].unique())
+        if len(years) < 3:
+            return self._insufficient(
+                f"само {len(years)} пълни години — трендът не е оценим"
+            )
+
+        # Изравняване на годините: TF-IDF иначе би отразявал обема, не езика.
+        cap = int(options["max_per_year"])
+        seed = self.config.project.random_seed
+        balanced = pd.concat(
+            [
+                group.sample(min(len(group), cap), random_state=seed)
+                for _, group in frame.groupby("година")
+            ],
+            ignore_index=True,
+        )
+
+        titles = balanced["title"].astype(str).tolist()
+        documents = [preprocess(title) for title in titles]
+        balanced = balanced.assign(_леми=[" ".join(d) for d in documents])
+
+        # --- 1. Ентропия и лексикален профил по години -----------------
+        yearly_rows = []
+        for year, group in balanced.groupby("година"):
+            docs = [d.split() for d in group["_леми"]]
+            stats = lexical_stats(docs)
+            marker_share = float(
+                group["title"].astype(str).str.lower().str.contains(
+                    "|".join(SENSATIONAL_MARKERS), regex=True
+                ).mean()
+            )
+            yearly_rows.append(
+                {
+                    "година": int(year),
+                    "заглавия": int(stats["документи"]),
+                    "средна дължина": round(stats["средна дължина"], 3),
+                    "различни леми": int(stats["различни леми"]),
+                    "type-token ratio": round(stats["type-token ratio"], 4),
+                    "нормализирана ентропия": round(normalized_entropy(docs), 4),
+                    "дял сензационни": round(marker_share, 4),
+                }
+            )
+        yearly = pd.DataFrame(yearly_rows)
+
+        # --- 2. TF-IDF по години и ръст на теглата ---------------------
+        vectorizer = TfidfVectorizer(
+            min_df=int(options["min_df"]), max_features=40_000, token_pattern=r"\S+"
+        )
+        matrix = vectorizer.fit_transform(balanced["_леми"])
+        terms = np.array(vectorizer.get_feature_names_out())
+
+        weights = {}
+        for year in years:
+            mask = (balanced["година"] == year).to_numpy()
+            if mask.sum() == 0:
+                continue
+            weights[int(year)] = np.asarray(matrix[mask].mean(axis=0)).ravel()
+
+        weight_frame = pd.DataFrame(weights, index=terms)
+        first, last = min(weight_frame.columns), max(weight_frame.columns)
+
+        growth = pd.DataFrame(
+            {
+                "термин": weight_frame.index,
+                f"тегло {first}": weight_frame[first].to_numpy(),
+                f"тегло {last}": weight_frame[last].to_numpy(),
+            }
+        )
+        growth["промяна"] = growth[f"тегло {last}"] - growth[f"тегло {first}"]
+        growth["относителна промяна"] = growth["промяна"] / (
+            growth[f"тегло {first}"] + 1e-9
+        )
+
+        top_n = int(options["top_terms"])
+        rising = growth.nlargest(top_n, "промяна").reset_index(drop=True)
+        falling = growth.nsmallest(top_n, "промяна").reset_index(drop=True)
+
+        tables: dict[str, pd.DataFrame] = {
+            "Профил по години": yearly,
+            f"Термини с най-голям ръст (топ {top_n})": rising.round(6),
+            f"Термини с най-голям спад (топ {top_n})": falling.round(6),
+        }
+
+        # --- 3. Трендове на самите показатели --------------------------
+        trend_rows = []
+        for column in ["средна дължина", "type-token ratio", "нормализирана ентропия", "дял сензационни"]:
+            slope, p_value, r2 = _linear_trend(yearly["година"].to_numpy(), yearly[column].to_numpy())
+            trend_rows.append(
+                {
+                    "показател": column,
+                    "промяна за година": round(slope, 6),
+                    "p": p_value,
+                    "R²": round(r2, 4),
+                    "посока": "нагоре" if slope > 0 else "надолу",
+                }
+            )
+        trends = pd.DataFrame(trend_rows)
+        tables["Трендове"] = trends
+
+        figures: dict[str, object] = {
+            "Ентропия по години": viz.line(
+                yearly, "година", "нормализирана ентропия",
+                title="Разнообразие на речника",
+            ),
+            "Сензационни маркери": viz.line(
+                yearly, "година", "дял сензационни",
+                title="Дял на заглавията със сензационна лексика",
+            ),
+            "Средна дължина": viz.line(
+                yearly, "година", "средна дължина",
+                title="Средна дължина на заглавието (леми)",
+            ),
+            "Най-растящи термини": viz.horizontal_bar(
+                rising.head(25).set_index("термин")["промяна"],
+                title=f"Ръст в TF-IDF теглото, {first} → {last}",
+                x_label="промяна в теглото",
+            ),
+        }
+
+        notes = [
+            f"Годините са изравнени до най-много {cap} заглавия — иначе TF-IDF би "
+            "отразявал обема на публикуване, а не езика.",
+            "Ентропията е нормализирана спрямо максимално възможната за същия "
+            "брой типове: суровата расте с размера на речника и годините не биха "
+            "били сравними.",
+            f"Сензационните маркери са {len(SENSATIONAL_MARKERS)} основи, търсени в "
+            "оригиналното заглавие, не в лемите — главните букви са част от сигнала.",
+            "⚠ Термините с най-голямо движение в TF-IDF отразяват преди всичко "
+            "**смяна на дневния ред** (пандемия → война, вътрешна политика → "
+            "геополитика), а не промяна в рамкирането. Не ги представяй като "
+            "доказателство за усложняване на рамките — за това служат "
+            "показателите в „Профил по години“ и „Трендове“, които са независими "
+            "от темата.",
+        ]
+        if len(years) < 5:
+            notes.append(
+                f"Налични са {len(years)} пълни години вместо пет — частично "
+                "покритите години са изключени."
+            )
+
+        # --- 4. По медии ------------------------------------------------
+        if options["by_outlet"]:
+            outlet_rows = []
+            for (outlet, year), group in balanced.groupby(["outlet_name", "година"]):
+                if len(group) < 200:
+                    continue
+                docs = [d.split() for d in group["_леми"]]
+                outlet_rows.append(
+                    {
+                        "медия": outlet,
+                        "година": int(year),
+                        "нормализирана ентропия": round(normalized_entropy(docs), 4),
+                        "дял сензационни": round(
+                            float(
+                                group["title"].astype(str).str.lower().str.contains(
+                                    "|".join(SENSATIONAL_MARKERS), regex=True
+                                ).mean()
+                            ),
+                            4,
+                        ),
+                    }
+                )
+            if outlet_rows:
+                by_outlet = pd.DataFrame(outlet_rows)
+                tables["По медии и години"] = by_outlet
+                figures["Сензационност по медии"] = viz.line(
+                    by_outlet, "година", "дял сензационни", color="медия",
+                    title="Дял сензационни заглавия по медия",
+                )
+
+        sensational = trends[trends["показател"] == "дял сензационни"].iloc[0]
+        entropy_trend = trends[trends["показател"] == "нормализирана ентропия"].iloc[0]
+
+        return self._result(
+            summary=(
+                f"Върху {len(years)} години ({first}–{last}): сензационната лексика "
+                f"се променя с {sensational['промяна за година']:+.4f} за година "
+                f"(p = {sensational['p']:.4f}), а лексикалната ентропия — с "
+                f"{entropy_trend['промяна за година']:+.4f} (p = {entropy_trend['p']:.4f})."
+            ),
+            metrics={
+                "години": float(len(years)),
+                "анализирани заглавия": float(len(balanced)),
+                "термини": float(len(terms)),
+                "тренд сензационност": float(sensational["промяна за година"]),
+                "тренд ентропия": float(entropy_trend["промяна за година"]),
+            },
+            tables=tables,
+            figures=figures,
+            notes=notes,
+            params=options,
+        )
+
+
+def _linear_trend(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
+    """Наклон, p-стойност и R² на проста линейна регресия."""
+    from scipy import stats as sp_stats
+
+    mask = np.isfinite(x) & np.isfinite(y)
+    if mask.sum() < 3:
+        return float("nan"), float("nan"), float("nan")
+    result = sp_stats.linregress(x[mask], y[mask])
+    return float(result.slope), float(result.pvalue), float(result.rvalue**2)
