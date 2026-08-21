@@ -20,7 +20,22 @@ from attentionlab.pipeline import build_analysis_frame, invalidate_cache
 from attentionlab.synthetic import generate_all
 
 
+def _writable_console() -> None:
+    """Конзолата да не спира изпълнението заради непечатаем знак.
+
+    Под Windows изходът е cp1251 и се задавя от знаци като „→“ или „×“, които се
+    срещат в обобщенията. Досега това прекъсваше пускането **преди** записа на
+    резултатите — часове смятане отиваха на вятъра заради стрелка в текста.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass  # пренасочен изход без reconfigure — тогава и проблемът го няма
+
+
 def main(argv: list[str] | None = None) -> int:
+    _writable_console()
     parser = argparse.ArgumentParser(description="AttentionLab — изпълнение на експерименти")
     parser.add_argument("experiments", nargs="*", help="номера на експерименти, напр. E2 E3")
     parser.add_argument("--all", action="store_true", help="изпълни всички")
