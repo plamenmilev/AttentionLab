@@ -4,185 +4,217 @@
 # `id` е номерът на сорса (и името на .ods файла).
 # `outlet` е каноничното име на медията — то е общо за трите платформи и
 # позволява кросплатформено сравнение на една и съща медия.
+# `type` е институционалният тип (телевизия, радио, вестник, агенция) —
+# позволява профилите в S3 да се сверят с известни групи, вместо съответствието
+# да се твърди на око.
 # `coverage` е периодът на събиране, отчита се в описанието на извадката.
 
 outlets:
   # -------------------------------------------------------------- web
   - id: 19
     platform: web
-    outlet: "БНТ"
+    outlet: "БНТ Новини"
     name: "БНТ Новини"
+    type: "телевизия"
     url: "https://bntnews.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 18
     platform: web
     outlet: "bTV Новините"
     name: "bTV Новините"
+    type: "телевизия"
     url: "https://btvnovinite.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 1348
     platform: web
     outlet: "Евроком"
     name: "Евроком"
+    type: "телевизия"
     url: "https://eurocom.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 20
     platform: web
     outlet: "Новините на NOVA"
     name: "Новините на NOVA"
+    type: "телевизия"
     url: "https://nova.bg/news"
     coverage: "2021-07-01/2026-06-30"
   - id: 1321
     platform: web
-    outlet: "Bloomberg TV"
-    name: "Bloomberg TV Bulgaria"
+    outlet: "Bloomberg"
+    name: "Bloomberg"
+    type: "телевизия"
     url: "https://www.bloombergtv.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 634
     platform: web
     outlet: "Bulgaria ON AIR"
     name: "Bulgaria ON AIR"
+    type: "телевизия"
     url: "https://www.bgonair.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 1654
     platform: web
     outlet: "Euronews Bulgaria"
     name: "Euronews Bulgaria"
+    type: "телевизия"
     url: "https://euronewsbulgaria.com"
     coverage: "2022-08-01/2026-06-30"   # по-къс период от останалите
   - id: 328
     platform: web
-    outlet: "БНР"
+    outlet: "БНР Новини"
     name: "БНР Новини"
+    type: "радио"
     url: "https://bnrnews.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 376
     platform: web
     outlet: "DW"
     name: "DW на български"
+    type: "радио"
     url: "https://www.dw.com/bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 4
     platform: web
     outlet: "24 Часа"
     name: "24 Часа"
+    type: "вестник"
     url: "https://www.24chasa.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 2
     platform: web
     outlet: "Труд"
     name: "Труд"
+    type: "вестник"
     url: "https://trud.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 40
     platform: web
-    outlet: "БГНЕС"
+    outlet: "Агенция БГНЕС"
     name: "Агенция БГНЕС"
+    type: "агенция"
     url: "https://bgnes.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 85
     platform: web
     outlet: "Блиц"
     name: "Блиц"
+    type: "агенция"
     url: "https://blitz.bg"
     coverage: "2021-07-01/2026-06-30"
   - id: 373
     platform: web
     outlet: "БТА"
     name: "БТА"
+    type: "агенция"
     url: "http://www.bta.bg"
     coverage: "2021-07-01/2026-06-30"
 
   # ---------------------------------------------------------- youtube
   - id: 400002
     platform: youtube
-    outlet: "БНТ"
+    outlet: "БНТ Новини"
     name: "БНТ Новини"
+    type: "телевизия"
     url: "https://www.youtube.com/@BNT1"
     coverage: "2024-07-01/2026-06-30"
   - id: 400004
     platform: youtube
     outlet: "bTV Новините"
     name: "bTV Новините"
+    type: "телевизия"
     url: "https://www.youtube.com/@bTVMediaGroup"
     coverage: "2024-07-01/2026-06-30"
   - id: 400047
     platform: youtube
     outlet: "Новините на NOVA"
     name: "Новините на NOVA"
+    type: "телевизия"
     url: "https://www.youtube.com/@novanews2851"
     coverage: "2024-07-01/2026-06-30"
   - id: 400031
     platform: youtube
-    outlet: "Bloomberg TV"
-    name: "Bloomberg TV Bulgaria"
+    outlet: "Bloomberg"
+    name: "Bloomberg"
+    type: "телевизия"
     url: "https://www.youtube.com/@bloombergtvbulgaria"
     coverage: "2024-07-01/2026-06-30"
   - id: 400030
     platform: youtube
     outlet: "Bulgaria ON AIR"
     name: "Bulgaria ON AIR"
+    type: "телевизия"
     url: "https://www.youtube.com/@bulgariaonair"
     coverage: "2024-07-01/2026-06-30"
   - id: 400021
     platform: youtube
     outlet: "Euronews Bulgaria"
     name: "Euronews Bulgaria"
+    type: "телевизия"
     url: "https://www.youtube.com/@EuronewsBulgaria"
     coverage: "2024-07-01/2026-06-30"
   - id: 400023
     platform: youtube
-    outlet: "БГНЕС"
+    outlet: "Агенция БГНЕС"
     name: "Агенция БГНЕС"
+    type: "агенция"
     url: "https://www.youtube.com/@BGNESAgency"
     coverage: "2024-07-01/2026-06-30"
   - id: 400005
     platform: youtube
     outlet: "Блиц"
     name: "Блиц"
+    type: "агенция"
     url: "https://www.youtube.com/@BlitzBGNews"
     coverage: "2024-07-01/2026-06-30"
   - id: 400019
     platform: youtube
     outlet: "БТА"
     name: "БТА"
+    type: "агенция"
     url: "https://www.youtube.com/@BulgarianNewsAgency"
     coverage: "2024-07-01/2026-06-30"
 
   # --------------------------------------------------------- facebook
   - id: 200030
     platform: facebook
-    outlet: "БНТ"
+    outlet: "БНТ Новини"
     name: "БНТ Новини"
+    type: "телевизия"
     url: "https://www.facebook.com/novinite.bnt/"
     coverage: "2023-07-01/2026-06-30"
   - id: 200031
     platform: facebook
     outlet: "bTV Новините"
     name: "bTV Новините"
+    type: "телевизия"
     url: "https://www.facebook.com/btvnews/"
     coverage: "2023-07-01/2026-06-30"
   - id: 200034
     platform: facebook
     outlet: "Новините на NOVA"
     name: "Новините на NOVA"
+    type: "телевизия"
     url: "https://www.facebook.com/novinite.nova/"
     coverage: "2023-07-01/2026-06-30"
   - id: 200040
     platform: facebook
     outlet: "24 Часа"
     name: "24 Часа"
+    type: "вестник"
     url: "https://www.facebook.com/24chasa/"
     coverage: "2023-07-01/2026-06-30"
   - id: 200041
     platform: facebook
     outlet: "Труд"
     name: "Труд"
+    type: "вестник"
     url: "https://www.facebook.com/trud.bg/"
     coverage: "2023-07-01/2026-06-30"
   - id: 200206
     platform: facebook
     outlet: "БТА"
     name: "БТА"
+    type: "агенция"
     url: "https://www.facebook.com/BulgarianNewsAgency"
     coverage: "2023-07-01/2026-06-30"
