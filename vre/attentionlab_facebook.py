@@ -255,6 +255,22 @@ def pick(record: dict, aliases: tuple[str, ...]):
     return None
 
 
+def link_title(record: dict) -> str:
+    """Заглавието от прегледа на споделената връзка.
+
+    При публикация с гол линк потребителят вижда точно него — текст има, просто
+    не е написан от редакцията. Полето е вложен обект и `pick` не го достига.
+    """
+    attachment = record.get("link_attachment")
+    if not isinstance(attachment, dict):
+        return ""
+    for key in ("title", "name", "caption", "description"):
+        value = attachment.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
 def to_rows(records, page_name: str) -> list[dict]:
     """Привежда отговора на API-то към нашата канонична таблица."""
     rows = []
@@ -265,6 +281,7 @@ def to_rows(records, page_name: str) -> list[dict]:
         for column, aliases in FIELD_ALIASES.items():
             row[column] = pick(record, aliases)
         row["text"] = row.get("text") or ""
+        row["link_title"] = link_title(record)
         rows.append(row)
     return rows
 
@@ -618,7 +635,7 @@ if surfaces:
     #: следваща клетка или просто по навик — не може да похарчи квота.
     #:
     #: Включва се съзнателно, когато има какво да се тегли и квота за него.
-    FETCH_ENABLED = True
+    FETCH_ENABLED = False
 
     #: Когато бюджетът се изчерпи, извличането спира чисто и състоянието се
     #: запазва: следващото пускане, след като прозорецът се придвижи, продължава
@@ -1025,13 +1042,29 @@ NUMERIC = ["reactions", "comments", "shares", "views",
 posts = posts.copy()
 posts["created_time"] = pd.to_datetime(posts["created_time"], utc=True)
 posts["text"] = posts["text"].fillna("").astype(str)
+posts["link_title"] = posts.get("link_title", pd.Series("", index=posts.index)).fillna("").astype(str)
 for column in [c for c in NUMERIC if c in posts.columns]:
     posts[column] = pd.to_numeric(posts[column], errors="coerce")
 
 before = posts.groupby("page_name").size()
-
 posts = posts.dropna(subset=["created_time"])
-posts = posts[posts["text"].str.strip().str.len() > 0]
+
+# --- два вида текст, държани разделени -------------------------------------
+# При гол линк потребителят вижда заглавието от прегледа на връзката. То е
+# текст, но е писано за сайта, а не за Facebook: признаци като възклицания,
+# второ лице и повелително наклонение мерят различно поведение в двата случая.
+# Затова основният анализ остава върху надписите, а заглавията влизат само в
+# проверката за устойчивост.
+has_caption = posts["text"].str.strip().str.len() > 0
+has_link = posts["link_title"].str.strip().str.len() > 0
+
+posts["text_source"] = np.where(has_caption, "надпис",
+                                np.where(has_link, "заглавие на връзката", "няма"))
+posts["text_full"] = np.where(has_caption, posts["text"], posts["link_title"])
+
+recovered = int((~has_caption & has_link).sum())
+posts_all = posts[posts["text_full"].str.strip().str.len() > 0].copy()
+posts = posts[has_caption]
 
 after = posts.groupby("page_name").size()
 
@@ -1047,6 +1080,13 @@ print(f"публикации: {len(posts):,}")
 print(f"период: {posts.created_time.min():%Y-%m-%d} — {posts.created_time.max():%Y-%m-%d}")
 print()
 print(coverage.to_string())
+
+if recovered:
+    by_source = posts_all.groupby(["page_name", "text_source"]).size().unstack(fill_value=0)
+    coverage = coverage.join(by_source.get("заглавие на връзката", pd.Series(dtype=int))
+                             .rename("възстановени от връзка"))
+    coverage["възстановени от връзка"] = coverage["възстановени от връзка"].fillna(0).astype(int)
+    print(f"\nзаглавия от връзки, годни за проверка на устойчивост: {recovered:,}")
 
 heavy = coverage[coverage["дял отпаднали"] > 0.05]
 if not heavy.empty:
@@ -1226,6 +1266,40 @@ data["y"] = age_adjusted(data)
 model_data = data.dropna(subset=["y"])
 print(f"с валидна цел: {len(model_data):,} от {len(data):,}")
 
+# --- дял от достигнатите, вместо абсолютен брой ----------------------------
+# `views` дава знаменателя, който другаде липсва. Стандартизацията вътре в
+# страницата приближава същото по заобиколен път — тук мярката е пряка:
+# каква част от достигналите са реагирали.
+if "views" in data.columns and data["views"].notna().any():
+    reached = data["views"].where(data["views"] > 0)
+    data["engagement_rate"] = (data["engagement"] / reached).clip(upper=1.0)
+    data["y_rate"] = np.log1p(data["engagement_rate"] * 1000)
+    covered = data["engagement_rate"].notna().mean()
+    print(f"с брой показвания: {covered:.1%} | медианен дял: "
+          f"{data['engagement_rate'].median():.4f}")
+else:
+    data["engagement_rate"] = np.nan
+    data["y_rate"] = np.nan
+    print("няма брой показвания — процентната цел се пропуска")
+
+# --- негативност на отклика, а не на текста --------------------------------
+# `angry` и `sad` мерят емоцията на публиката. Дотук негативността се проверява
+# само от страната на съдържанието; това е същата величина, измерена отсреща.
+REACTIONS = ["likes", "love", "haha", "wow", "sad", "angry", "care"]
+present = [c for c in REACTIONS if c in data.columns and data[c].notna().any()]
+if {"sad", "angry"} <= set(present):
+    total = data[present].sum(axis=1, min_count=1).where(lambda s: s > 0)
+    data["negative_response"] = (data["sad"] + data["angry"]) / total
+    data["positive_response"] = (
+        data[[c for c in ("love", "haha", "care") if c in present]].sum(axis=1) / total
+    )
+    print(f"с разбивка по реакции: {data['negative_response'].notna().mean():.1%} | "
+          f"медианен дял гняв+тъга: {data['negative_response'].median():.4f}")
+else:
+    data["negative_response"] = np.nan
+    data["positive_response"] = np.nan
+    print("няма разбивка по реакции — откликът се пропуска")
+
 # %%
 # ============================================================================
 #  КЛЕТКА 6 — Анализ 1: предсказване и аблация (аналог на E1 и E2)
@@ -1243,9 +1317,9 @@ GROUPS = {
                      "f_long_word_share", "f_lix"],
     "афект": ["f_positive", "f_negative", "f_valence", "f_abs_valence",
                "f_arousal", "f_intensifier"],
-    "любопитство": ["f_question", "f_question_word", "f_deictic", "f_curiosity_lex",
-                     "f_second_person", "f_imperative", "f_superlative",
-                     "f_curiosity_index"],
+    "въпросна рамка": ["f_question", "f_question_word"],
+    "подмамване": ["f_deictic", "f_curiosity_lex", "f_second_person",
+                    "f_imperative", "f_superlative"],
     "забележимост": ["f_exclamations", "f_upper_share", "f_media_marker", "f_attribution"],
 }
 
@@ -1320,15 +1394,93 @@ if len(negative) > 30 and len(positive) > 30:
     negativity["p"] = [np.nan, np.nan, float(p_value)]
 print(negativity.to_string(index=False))
 
+
+# --- негативността, измерена от страната на публиката -----------------------
+# Дотук всичко за негативността идва от текста. `angry` и `sad` дават същата
+# величина, измерена отсреща — какво е предизвикала публикацията, а не какво
+# съдържа. Двете могат и да не съвпаднат, и точно това е интересното.
+response = pd.DataFrame()
+if data["negative_response"].notna().sum() > 1000:
+    work = data.dropna(subset=["negative_response", "f_valence"])
+    rows = []
+    for label, column in (("текстова негативност → гневен отклик", "f_valence"),
+                          ("забележимост → гневен отклик", "f_upper_share"),
+                          ("гневен отклик → внимание", "y")):
+        other = work["negative_response"] if column != "y" else work["y"]
+        source = work[column] if column != "y" else work["negative_response"]
+        if source.nunique() < 3:
+            continue
+        rho, p_value = spearmanr(source, other)
+        rows.append({"връзка": label, "Spearman ρ": round(float(rho), 4),
+                     "p": float(p_value), "n": len(work)})
+
+    by_page = work.groupby("page_name")["negative_response"].mean().round(4)
+    rows.append({"връзка": "—", "Spearman ρ": np.nan, "p": np.nan, "n": len(work)})
+    response = pd.DataFrame(rows[:-1])
+    print()
+    print(response.to_string(index=False))
+    print("\nдял гняв+тъга от реакциите, по страници:")
+    print(by_page.to_string())
+
+    response_by_page = by_page.rename("дял гняв+тъга").reset_index()
+    response_by_page["n"] = work.groupby("page_name").size().to_numpy()
+else:
+    response_by_page = pd.DataFrame()
+    print("\nняма достатъчно данни за отклика")
+
+
+# --- дял от достигнатите ----------------------------------------------------
+rate_summary = pd.DataFrame()
+if data["engagement_rate"].notna().sum() > 1000:
+    work = data.dropna(subset=["engagement_rate"])
+    rate_summary = (
+        work.groupby("page_name")
+        .agg(**{"медиана на дела": ("engagement_rate", "median"),
+                "средно": ("engagement_rate", "mean"),
+                "n": ("engagement_rate", "size")})
+        .round(5)
+        .reset_index()
+    )
+    print("\nангажираност като дял от показванията:")
+    print(rate_summary.to_string(index=False))
+
+    # Съвпадат ли двете подредби? Ако не, абсолютният брой мери обхват.
+    absolute = work.groupby("page_name")["engagement"].median().rank(ascending=False)
+    relative = work.groupby("page_name")["engagement_rate"].median().rank(ascending=False)
+    agreement = absolute.corr(relative, method="spearman")
+    print(f"съгласие между подредбата по брой и по дял: ρ = {agreement:.3f}")
+
+
+# --- устойчивост: със и без заглавията от връзките ---------------------------
+# 22% от публикациите на 24 Часа са гол линк. Въпросът не е дали да ги включим,
+# а дали изводите се менят, ако бъдат включени.
+robustness = pd.DataFrame()
+if "posts_all" in dir() and len(posts_all) > len(posts):
+    extra = len(posts_all) - len(posts)
+    rows = [{"вариант": "само надписи", "публикации": len(posts)},
+            {"вариант": "плюс заглавия от връзки", "публикации": len(posts_all)}]
+    robustness = pd.DataFrame(rows)
+    robustness["дял добавени"] = (robustness["публикации"] / len(posts) - 1).round(4)
+    print(f"\nустойчивост: {extra:,} допълнителни публикации "
+          f"({extra / len(posts):.1%} над основния анализ)")
+    print(robustness.to_string(index=False))
+
 # %%
 # ============================================================================
 #  КЛЕТКА 8 — Анализ 3: профил по страници и по месеци
 # ============================================================================
 
+#: Любопитството е разделено на две, както в локалната батерия. Слято, то дава
+#: невярна класация: въпросителното заглавие е стандартният формат на
+#: обяснителната журналистика, а не сигнал за таблоидизация. `f_curiosity_index`
+#: нарочно не влиза в нито едно от двете — той е съставен от сигнали и от двете
+#: половини и би слял обратно точно това, което разделяме.
 CONSTRUCTS = {
     "натоварване": ["f_lix", "f_words", "f_avg_word_len"],
     "негативност": ["f_negative"],
-    "любопитство": ["f_curiosity_index"],
+    "въпросна рамка": ["f_question", "f_question_word"],
+    "подмамване": ["f_deictic", "f_curiosity_lex", "f_second_person",
+                    "f_imperative", "f_superlative"],
     "възбуда": ["f_arousal"],
     "забележимост": ["f_exclamations", "f_upper_share", "f_media_marker"],
 }
@@ -1426,6 +1578,12 @@ safe_export(correlations, "корелации", count_column="n")
 safe_export(negativity, "негативност")
 safe_export(by_page.reset_index(), "профил_по_страници", count_column="n")
 safe_export(monthly, "профил_по_месеци", count_column="n")
+if not response_by_page.empty:
+    safe_export(response_by_page, "негативност_на_отклика", count_column="n")
+if not rate_summary.empty:
+    safe_export(rate_summary, "дял_от_показванията", count_column="n")
+if not robustness.empty:
+    safe_export(robustness, "устойчивост_заглавия_от_връзки")
 safe_export(monthly_by_page, "профил_по_медия_и_месец", count_column="n")
 safe_export(share_by_month, "дял_в_обема_по_месеци")
 
@@ -1720,6 +1878,9 @@ sections: list[tuple[str, pd.DataFrame, str, str | None]] = [
     ("Профил по страници (z-стойности)", by_page.reset_index(), "профил_по_страници", "n"),
     ("Динамика по месеци (z-стойности)", monthly, "профил_по_месеци", "n"),
     ("Динамика по медия и месец", monthly_by_page, "профил_по_медия_и_месец", "n"),
+    ("Негативност на отклика (дял гняв+тъга)", response_by_page, "негативност_на_отклика", "n"),
+    ("Ангажираност като дял от показванията", rate_summary, "дял_от_показванията", "n"),
+    ("Устойчивост: със и без заглавия от връзки", robustness, "устойчивост_заглавия_от_връзки", None),
     ("Дял в месечния обем, %", share_by_month, "дял_в_обема_по_месеци", None),
 ]
 
@@ -1743,6 +1904,8 @@ cells = [markdown_cell(
 )]
 
 for title, frame, name, count_column in sections:
+    if frame is None or getattr(frame, "empty", False):
+        continue  # мярка без данни в това пускане
     # Същата проверка както при CSV и при фигурите — носителят не променя
     # какво е допустимо да напусне средата.
     check_disclosure(frame, name, count_column)
