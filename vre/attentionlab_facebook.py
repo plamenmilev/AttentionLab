@@ -1242,16 +1242,21 @@ data["engagement"] = data[["reactions", "comments", "shares"]].sum(axis=1, min_c
 data["log_engagement"] = np.log1p(data["engagement"])
 
 
-def age_adjusted(frame: pd.DataFrame) -> pd.Series:
-    """Остатъци от log(ангажираност) спрямо log(възраст), вътре във всяка страница."""
+def age_adjusted(frame: pd.DataFrame, column: str = "log_engagement") -> pd.Series:
+    """Остатъци от log(мярка) спрямо log(възраст), вътре във всяка страница.
+
+    Мярката е параметър, защото същата корекция трябва да се приложи и към
+    алтернативните цели — иначе сравнението между тях би смесвало ефекта на
+    възрастта с ефекта, който проверяваме.
+    """
     result = pd.Series(np.nan, index=frame.index, dtype=float)
     for _, group in frame.groupby("page_name"):
-        mask = group["log_engagement"].notna() & group["age_days"].notna()
+        mask = group[column].notna() & group["age_days"].notna()
         if mask.sum() < 30:
             continue
         subset = group.loc[mask]
         x = np.log1p(subset["age_days"].to_numpy(float))
-        y = subset["log_engagement"].to_numpy(float)
+        y = subset[column].to_numpy(float)
         if np.std(x) < 1e-9:
             residuals = y - y.mean()
         else:
@@ -1264,6 +1269,24 @@ def age_adjusted(frame: pd.DataFrame) -> pd.Series:
 
 data["y"] = age_adjusted(data)
 model_data = data.dropna(subset=["y"])
+
+# --- две цели без нито един общ член с реакциите ----------------------------
+# `y` се смята от сбора реакции + коментари + споделяния, а делът на гнева е
+# дял от същите реакции. Затова връзката между двете може отчасти да е
+# механична. Тези две цели я проверяват: първата изважда реакциите от сбора,
+# втората изобщо не ги съдържа.
+if {"comments", "shares"} <= set(data.columns):
+    without = data[["comments", "shares"]].sum(axis=1, min_count=1)
+    data["log_without_reactions"] = np.log1p(without)
+    data["y_without_reactions"] = age_adjusted(data, "log_without_reactions")
+else:
+    data["y_without_reactions"] = np.nan
+
+if "views" in data.columns and data["views"].notna().any():
+    data["log_views"] = np.log1p(data["views"])
+    data["y_views"] = age_adjusted(data, "log_views")
+else:
+    data["y_views"] = np.nan
 print(f"с валидна цел: {len(model_data):,} от {len(data):,}")
 
 # --- дял от достигнатите, вместо абсолютен брой ----------------------------
@@ -1401,9 +1424,12 @@ print(negativity.to_string(index=False))
 # съдържа. Двете могат и да не съвпаднат, и точно това е интересното.
 response = pd.DataFrame()
 if data["negative_response"].notna().sum() > 1000:
-    work = data.dropna(subset=["negative_response", "f_valence"])
+    work = data.dropna(subset=["negative_response", "f_valence"]).copy()
     rows = []
-    for label, column in (("текстова негативност → гневен отклик", "f_valence"),
+    # Етикетите назовават **признака**, не посоката на ефекта. `f_valence` е
+    # валентност: положителна стойност значи позитивен текст. Затова
+    # отрицателна корелация тук чете „по-негативен текст → повече гняв“.
+    for label, column in (("валентност на текста → гневен отклик", "f_valence"),
                           ("забележимост → гневен отклик", "f_upper_share"),
                           ("гневен отклик → внимание", "y")):
         other = work["negative_response"] if column != "y" else work["y"]
@@ -1413,6 +1439,16 @@ if data["negative_response"].notna().sum() > 1000:
         rho, p_value = spearmanr(source, other)
         rows.append({"връзка": label, "Spearman ρ": round(float(rho), 4),
                      "p": float(p_value), "n": len(work)})
+
+    # Същата връзка, но срещу цели, които не делят членове с реакциите.
+    for label, column in (("гневен отклик → внимание без реакции", "y_without_reactions"),
+                          ("гневен отклик → показвания", "y_views")):
+        if column not in work.columns or work[column].notna().sum() < 1000:
+            continue
+        block = work.dropna(subset=[column])
+        rho, p_value = spearmanr(block["negative_response"], block[column])
+        rows.append({"връзка": label, "Spearman ρ": round(float(rho), 4),
+                     "p": float(p_value), "n": len(block)})
 
     by_page = work.groupby("page_name")["negative_response"].mean().round(4)
     rows.append({"връзка": "—", "Spearman ρ": np.nan, "p": np.nan, "n": len(work)})
@@ -1578,6 +1614,8 @@ safe_export(correlations, "корелации", count_column="n")
 safe_export(negativity, "негативност")
 safe_export(by_page.reset_index(), "профил_по_страници", count_column="n")
 safe_export(monthly, "профил_по_месеци", count_column="n")
+if not response.empty:
+    safe_export(response, "отклик_корелации", count_column="n")
 if not response_by_page.empty:
     safe_export(response_by_page, "негативност_на_отклика", count_column="n")
 if not rate_summary.empty:
@@ -1878,6 +1916,7 @@ sections: list[tuple[str, pd.DataFrame, str, str | None]] = [
     ("Профил по страници (z-стойности)", by_page.reset_index(), "профил_по_страници", "n"),
     ("Динамика по месеци (z-стойности)", monthly, "профил_по_месеци", "n"),
     ("Динамика по медия и месец", monthly_by_page, "профил_по_медия_и_месец", "n"),
+    ("Отклик: корелации на ниво публикация", response, "отклик_корелации", "n"),
     ("Негативност на отклика (дял гняв+тъга)", response_by_page, "негативност_на_отклика", "n"),
     ("Ангажираност като дял от показванията", rate_summary, "дял_от_показванията", "n"),
     ("Устойчивост: със и без заглавия от връзки", robustness, "устойчивост_заглавия_от_връзки", None),
