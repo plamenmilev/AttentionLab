@@ -392,6 +392,7 @@ python -c "from attentionlab.youtube_stats import collect; collect()"
 | `attentionlab/markdown_docx.py` | markdown → .docx за документите към дисертацията |
 | `attentionlab/roadmap.py` | проверка дали пътната карта е в крак с резултатите |
 | `docs/` | пътната карта на експериментите |
+| `docs/памет/` | работните бележки на асистента, копирани за версионен контрол |
 | `vre/` | самостоятелният ноутбук за средата на Meta |
 | `app/` | уеб интерфейсът (Streamlit) |
 | `run_experiments.py` | изпълнение от команден ред |
