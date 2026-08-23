@@ -29,6 +29,7 @@ from pathlib import Path
 import pandas as pd
 
 from .config import Config, get_config
+from .console import writable_console
 
 ROADMAP = Path("docs") / "Experimental Roadmap.md"
 
@@ -136,6 +137,7 @@ def _order(experiment_id: str) -> tuple[int, int]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    writable_console()
     argv = list(sys.argv[1:] if argv is None else argv)
     document = Path(argv[0]) if argv else None
 
