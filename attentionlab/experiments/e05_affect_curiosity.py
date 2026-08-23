@@ -19,7 +19,9 @@ from ..stats import adjust_p_values, correlation, permutation_test
 from .base import Experiment, ExperimentResult, Param
 
 AFFECT_FEATURES = TEXT_FEATURE_GROUPS["affect"]
-CURIOSITY_FEATURES = TEXT_FEATURE_GROUPS["curiosity"]
+INTERROGATIVE_FEATURES = TEXT_FEATURE_GROUPS["въпросна рамка"]
+TEASING_FEATURES = TEXT_FEATURE_GROUPS["подмамване"]
+CURIOSITY_FEATURES = INTERROGATIVE_FEATURES + TEASING_FEATURES
 
 
 class AffectCuriosityExperiment(Experiment):
@@ -93,7 +95,11 @@ class AffectCuriosityExperiment(Experiment):
             rows.append(
                 {
                     "признак": feature,
-                    "конструкт": "афект" if feature in AFFECT_FEATURES else "любопитство",
+                    "конструкт": (
+                        "афект" if feature in AFFECT_FEATURES
+                        else "въпросна рамка" if feature in INTERROGATIVE_FEATURES
+                        else "подмамване"
+                    ),
                     "n": result.n,
                     "Spearman ρ": round(result.effect_size, 4),
                     "95% ДИ": f"[{result.ci[0]:.3f}; {result.ci[1]:.3f}]" if result.ci else "—",
