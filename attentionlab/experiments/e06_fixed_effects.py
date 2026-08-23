@@ -1,0 +1,377 @@
+"""E5 — Иконометричен спътник на предсказващия модел.
+
+Изследователски въпрос: какъв е приносът на всеки признак към вниманието, когато
+се контролира за медията и за момента, и колко устойчив е той?
+
+E1 и E2 отговарят колко от вниманието е предсказуемо. Те обаче ползват градиентно
+усилени дървета, които дават важност, но не и коефициент: няма посока, няма
+величина в интерпретируеми единици, няма доверителен интервал. За дисертация в
+икономика това е недостатъчно — там твърдението „признак X добавя β стандартни
+отклонения внимание“ иска оценка, а не ранг.
+
+Затова тук същите данни минават през стълбица от спецификации:
+
+    1. обединена       yᵢ = βxᵢ + εᵢ
+    2. + оператор      yᵢ = αₒ + βxᵢ + εᵢ
+    3. + оператор×месец yᵢ = αₒₜ + βxᵢ + εᵢ
+
+Всяка следваща поглъща повече смутители. Трета сравнява публикации от **една и
+съща медия в един и същ месец** — размерът на канала и новинарската конюнктура
+изчезват едновременно. Устойчивостта на коефициента през трите спецификации е
+стандартният начин да се защити оценка без експеримент: ако β не мърда, докато
+контролите се затягат, обяснението „това е просто разлика между медиите“ отпада.
+
+Естественото четвърто стъпало е фиксиран ефект по **тема** — сравнение как една и
+съща новина е рамкирана различно. S5 строи такива вериги, но не ги запазва;
+затова тук стълбицата спира на трето стъпало и това е записано като ограничение,
+а не премълчано.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from .. import viz
+from ..pipeline import AnalysisData
+from .base import Experiment, ExperimentResult, Param
+
+
+class FixedEffectsExperiment(Experiment):
+    id = "E5"
+    title = "Фиксирани ефекти: интерпретируеми коефициенти за вниманието"
+    question = (
+        "Какъв е приносът на всеки признак към вниманието при контрол за "
+        "медията и момента, и устойчив ли е той през спецификациите?"
+    )
+    modalities = ("текст", "изображение", "метаданни")
+    construct = "иконометрична оценка"
+    requires = ("метрики за ангажираност",)
+
+    params = (
+        Param(
+            "target",
+            "Целева променлива",
+            "select",
+            default="y_age_adjusted",
+            options=["y_age_adjusted", "y_relative", "y_log_engagement"],
+        ),
+        Param(
+            "top_features",
+            "Колко признака в таблицата",
+            "int",
+            default=15,
+            minimum=5,
+            maximum=40,
+            step=5,
+            help="Подредени по абсолютна стойност на коефициента в най-строгата спецификация.",
+        ),
+        Param(
+            "max_vif",
+            "Таван на VIF",
+            "float",
+            default=10.0,
+            minimum=2.0,
+            maximum=100.0,
+            step=1.0,
+            help=(
+                "Признаци над този фактор на инфлация се отстраняват един по един. "
+                "Оценими са и при висок VIF, но грешките им са раздути и знакът "
+                "става нестабилен — точно това правеше „брой знаци“ и „брой думи“ "
+                "с противоположни знаци и почти еднаква величина."
+            ),
+        ),
+        Param(
+            "min_cell",
+            "Минимум публикации в клетка оператор×месец",
+            "int",
+            default=30,
+            minimum=10,
+            maximum=200,
+            step=10,
+            help="Клетка с малко наблюдения не носи информация след центриране.",
+        ),
+    )
+
+    def run(self, data: AnalysisData, **params) -> ExperimentResult:
+        options = self.resolve_params(params)
+        frame = data.frame
+        target = options["target"]
+
+        if target not in frame.columns or frame[target].notna().sum() < 500:
+            return self._no_engagement()
+
+        features = [
+            c for c in data.feature_columns
+            if c in frame.columns and frame[c].notna().any()
+        ]
+        if not features:
+            return self._insufficient("няма признаци за оценка")
+
+        work = frame[[target, "outlet_name", "published_at"] + features].dropna(subset=[target])
+        work = work.copy()
+        work["оператор"] = work["outlet_name"].astype(str)
+        work["месец"] = (
+            pd.to_datetime(work["published_at"], utc=True)
+            .dt.tz_convert(self.config.project.timezone)
+            .dt.strftime("%Y-%m")
+        )
+        work["клетка"] = work["оператор"] + " · " + work["месец"]
+
+        # Клетки с малко наблюдения се изключват: след центриране те допринасят
+        # почти нула вариация, но раздуват броя погълнати параметри.
+        sizes = work.groupby("клетка")["клетка"].transform("size")
+        work = work[sizes >= options["min_cell"]]
+
+        if len(work) < 1000 or work["оператор"].nunique() < 3:
+            return self._insufficient(
+                f"остават само {len(work)} наблюдения от "
+                f"{work['оператор'].nunique()} оператора"
+            )
+
+        # Признаците се стандартизират, за да са коефициентите съпоставими
+        # помежду си: иначе „брой знаци“ и „дял главни букви“ са в различни мащаби.
+        matrix = work[features].astype(float)
+        matrix = matrix.fillna(matrix.median())
+        usable = [c for c in features if matrix[c].std() > 1e-9]
+        matrix = (matrix[usable] - matrix[usable].mean()) / matrix[usable].std()
+
+        # Наборът признаци е проектиран за дървета, които са безразлични към
+        # линейни зависимости. Регресията не е: `t_valence` е точно
+        # `t_positive − t_negative`, `t_lix` е функция на дължинните признаци, а
+        # `t_curiosity_index` е линейна комбинация от съставките си. Оставени
+        # вътре, те правят матрицата сингулярна и коефициентите безсмислени.
+        matrix, dependent = _independent_columns(matrix)
+        matrix, inflated = _prune_vif(matrix, float(options["max_vif"]))
+        dropped = dependent + inflated
+        if matrix.shape[1] < 2:
+            return self._insufficient("след премахване на зависимостите остават под 2 признака")
+
+        outcome = work[target].astype(float)
+
+        specifications = [
+            ("обединена", None),
+            ("+ оператор", work["оператор"]),
+            ("+ оператор×месец", work["клетка"]),
+        ]
+
+        estimates: dict[str, pd.DataFrame] = {}
+        fit_rows: list[dict[str, object]] = []
+
+        for label, groups in specifications:
+            if groups is None:
+                y, x, absorbed = outcome, matrix, 0
+            else:
+                y = outcome - outcome.groupby(groups.to_numpy()).transform("mean")
+                x = matrix.apply(
+                    lambda column: column - column.groupby(groups.to_numpy()).transform("mean")
+                )
+                absorbed = int(groups.nunique())
+
+            result = _cluster_ols(y, x, work["оператор"], absorbed=absorbed)
+            estimates[label] = result["coefficients"]
+            fit_rows.append(
+                {
+                    "спецификация": label,
+                    "погълнати ефекти": absorbed,
+                    "наблюдения": len(y),
+                    "R² (в рамките)": round(result["r2"], 4),
+                }
+            )
+
+        strictest = estimates["+ оператор×месец"]
+        order = strictest["коефициент"].abs().sort_values(ascending=False).index
+        chosen = list(order[: options["top_features"]])
+
+        ladder = pd.DataFrame({"признак": chosen})
+        for label, table in estimates.items():
+            ladder[f"β · {label}"] = table.loc[chosen, "коефициент"].round(4).to_numpy()
+        ladder["ст. грешка"] = strictest.loc[chosen, "ст. грешка"].round(4).to_numpy()
+        ladder["p"] = strictest.loc[chosen, "p"].to_numpy()
+
+        # Устойчивост: колко се мени коефициентът, докато контролите се затягат.
+        first, last = ladder["β · обединена"], ladder["β · + оператор×месец"]
+        ladder["промяна спрямо обединената"] = (last - first).round(4)
+        ladder["сменя знак"] = (np.sign(first) != np.sign(last)) & (last.abs() > 1e-6)
+
+        stable = ladder[
+            (~ladder["сменя знак"])
+            & (ladder["промяна спрямо обединената"].abs() < ladder["β · обединена"].abs() * 0.5)
+        ]
+
+        tables = {
+            "Стълбица от спецификации": ladder.round(4),
+            "Качество на спецификациите": pd.DataFrame(fit_rows),
+            "Пълни оценки (най-строга спецификация)": strictest.reset_index().round(4),
+            "Колинеарност": _collinearity_report(matrix, dropped),
+        }
+
+        figures = {
+            "Коефициенти при най-строгия контрол": viz.horizontal_bar(
+                strictest.loc[chosen, "коефициент"],
+                title="β в стандартни отклонения, при погълнати оператор×месец",
+                x_label="β",
+            )
+        }
+
+        outlets = int(work["оператор"].nunique())
+        notes = list(data.notes)
+        if dependent:
+            notes.append(
+                f"Премахнати {len(dependent)} линейно зависими признака: "
+                + ", ".join(dependent)
+                + ". Те са точни комбинации от останалите (например `t_valence` е "
+                "`t_positive − t_negative`) и правят матрицата сингулярна. Дърветата "
+                "в E1/E2 работят с тях без проблем — регресията не може."
+            )
+        if inflated:
+            notes.append(
+                f"Отстранени {len(inflated)} признака с VIF над {options['max_vif']:.0f}: "
+                + ", ".join(inflated[:8])
+                + ("…" if len(inflated) > 8 else "")
+                + ". Те са оценими, но силно припокриващи се — раздуват стандартните "
+                "грешки и правят знака нестабилен."
+            )
+        notes.append(
+            "Признаците са стандартизирани, затова коефициентът се чете като "
+            "„промяна в целевата променлива в стандартни отклонения при едно "
+            "стандартно отклонение промяна в признака“."
+        )
+        notes.append(
+            f"Най-строгата спецификация поглъща {fit_rows[-1]['погълнати ефекти']} "
+            "ефекта оператор×месец: сравняват се публикации от една и съща медия в "
+            "един и същ месец. Размерът на канала и новинарската конюнктура отпадат "
+            "едновременно."
+        )
+        notes.append(
+            f"⚠ Стандартните грешки са клъстерирани по оператор, а операторите са "
+            f"{outlets}. Клъстерираната инференция при под 30 клъстера е известна със "
+            "занижени грешки — интервалите са ориентировъчни. Затова тежест носи "
+            "устойчивостта на коефициента през спецификациите, не отделната p-стойност."
+        )
+        notes.append(
+            "⚠ Фиксираните ефекти не са идентификация. Те премахват постоянните "
+            "разлики между медиите и общите за месеца сътресения, но не и избора на "
+            "тема: редакцията подбира формулировката заедно със самата новина. "
+            "Естественото следващо стъпало е фиксиран ефект по тема — S5 строи "
+            "такива вериги, но още не ги запазва."
+        )
+
+        summary = (
+            f"При погълнати оператор×месец ({fit_rows[-1]['погълнати ефекти']} клетки, "
+            f"{fit_rows[-1]['наблюдения']:,} наблюдения) вътрешният R² е "
+            f"{fit_rows[-1]['R² (в рамките)']:.4f}; "
+            f"{len(stable)} от {len(ladder)} коефициента остават устойчиви през "
+            "трите спецификации."
+        ).replace(",", " ")
+
+        return self._result(
+            summary=summary,
+            metrics={
+                "наблюдения": float(fit_rows[-1]["наблюдения"]),
+                "погълнати клетки": float(fit_rows[-1]["погълнати ефекти"]),
+                "оператори (клъстери)": float(outlets),
+                "R² в рамките": float(fit_rows[-1]["R² (в рамките)"]),
+                "устойчиви коефициенти": float(len(stable)),
+                "сменящи знак": float(int(ladder["сменя знак"].sum())),
+            },
+            tables=tables,
+            figures=figures,
+            notes=notes,
+            params=options,
+        )
+
+
+
+def _independent_columns(matrix: pd.DataFrame, tolerance: float = 1e-8):
+    """Максимално подмножество линейно независими колони, чрез QR с пивотиране.
+
+    Връща подрязаната матрица и имената на изхвърлените. Изборът кои да останат
+    следва реда на пивотиране, тоест запазват се тези с най-голям принос към
+    ранга — обикновено суровите признаци, а не съставните индекси.
+    """
+    from scipy.linalg import qr
+
+    values = matrix.to_numpy(dtype=float)
+    _, r, pivot = qr(values, mode="economic", pivoting=True)
+    diagonal = np.abs(np.diag(r))
+    rank = int((diagonal > tolerance * diagonal[0]).sum()) if diagonal.size else 0
+
+    keep = sorted(pivot[:rank])
+    kept = [matrix.columns[i] for i in keep]
+    dropped = [c for c in matrix.columns if c not in set(kept)]
+    return matrix[kept], dropped
+
+
+
+def _prune_vif(matrix: pd.DataFrame, threshold: float) -> tuple[pd.DataFrame, list[str]]:
+    """Маха признаци с фактор на инфлация над прага, един по един.
+
+    Отстранява се винаги най-лошият, после VIF се преизчислява: припокриването
+    е взаимно и махането на един признак често сваля няколко други под прага.
+    """
+    columns = list(matrix.columns)
+    removed: list[str] = []
+
+    while len(columns) > 2:
+        try:
+            inverse = np.linalg.inv(np.corrcoef(matrix[columns].to_numpy(dtype=float), rowvar=False))
+        except np.linalg.LinAlgError:
+            break
+        vif = pd.Series(np.diag(inverse), index=columns)
+        worst = vif.idxmax()
+        if vif[worst] <= threshold:
+            break
+        columns.remove(worst)
+        removed.append(worst)
+
+    return matrix[columns], removed
+
+def _collinearity_report(matrix: pd.DataFrame, dropped: list[str]) -> pd.DataFrame:
+    """Фактор на инфлация на дисперсията за задържаните признаци.
+
+    VIF над 10 е обичайният праг за тревога: коефициентът е оценим, но
+    стандартната му грешка е раздута и знакът му става нестабилен.
+    """
+    values = matrix.to_numpy(dtype=float)
+    rows: list[dict[str, object]] = []
+    try:
+        inverse = np.linalg.inv(np.corrcoef(values, rowvar=False))
+        for name, vif in zip(matrix.columns, np.diag(inverse)):
+            rows.append({"признак": name, "VIF": round(float(vif), 2),
+                         "състояние": "задържан"})
+    except np.linalg.LinAlgError:
+        for name in matrix.columns:
+            rows.append({"признак": name, "VIF": float("nan"), "състояние": "задържан"})
+
+    for name in dropped:
+        rows.append({"признак": name, "VIF": float("inf"), "състояние": "линейно зависим"})
+
+    table = pd.DataFrame(rows)
+    return table.sort_values("VIF", ascending=False).reset_index(drop=True)
+
+def _cluster_ols(y: pd.Series, x: pd.DataFrame, clusters: pd.Series, *, absorbed: int = 0) -> dict:
+    """OLS с клъстерирани грешки върху (евентуално центрирани) променливи."""
+    import statsmodels.api as sm
+
+    design = sm.add_constant(x.to_numpy(dtype=float), has_constant="add")
+    fit = sm.OLS(y.to_numpy(dtype=float), design).fit(
+        cov_type="cluster", cov_kwds={"groups": clusters.to_numpy()}
+    )
+
+    # Погълнатите ефекти изразходват степени на свобода, невидими за statsmodels.
+    correction = 1.0
+    if absorbed:
+        n, k = len(y), design.shape[1]
+        correction = float(np.sqrt((n - k) / max(n - k - absorbed + 1, 1)))
+
+    coefficients = pd.DataFrame(
+        {
+            "коефициент": fit.params[1:],
+            "ст. грешка": fit.bse[1:] * correction,
+            "t": fit.tvalues[1:] / correction,
+            "p": fit.pvalues[1:],
+        },
+        index=x.columns,
+    )
+    return {"coefficients": coefficients, "r2": float(fit.rsquared)}

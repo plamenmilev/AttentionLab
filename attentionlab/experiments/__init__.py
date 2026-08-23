@@ -3,9 +3,9 @@
 Три групи:
 
 * **A1, A2, B1, B2, C1, C2** — експериментите от пътната карта на дисертацията.
-* **S1–S9** — за **предлагането** на внимание: работят и без метрики за
+* **S1–S10** — за **предлагането** на внимание: работят и без метрики за
   ангажираност, върху заглавия, метаданни и thumbnail-и.
-* **E1–E4** — за **полученото** внимание. Изискват метрики (гледания, реакции,
+* **E1–E5** — за **полученото** внимание. Изискват метрики (гледания, реакции,
   коментари) и се отказват с обяснение, докато такива липсват.
 
 Добавянето на нов експеримент изисква нов клас и един ред в `_REGISTRY`.
@@ -34,12 +34,14 @@ from .s06_rhythm import RhythmExperiment
 from .s07_crossmodal import CrossModalExperiment
 from .s08_modality import ModalityInformativenessExperiment
 from .s09_composition import CompositionExperiment
+from .s10_panel import SupplyPanelExperiment
 
 # --- получено внимание (изискват метрики) ------------------------------
 from .e02_prediction import PredictionExperiment
 from .e03_ablation import AblationExperiment
 from .e04_cognitive_load import CognitiveLoadExperiment
 from .e05_affect_curiosity import AffectCuriosityExperiment
+from .e06_fixed_effects import FixedEffectsExperiment
 
 #: Експериментите от пътната карта на дисертацията (A1, A2, B1, B2, C1, C2).
 ROADMAP: tuple[type[Experiment], ...] = (
@@ -61,6 +63,7 @@ SUPPLY_SIDE: tuple[type[Experiment], ...] = (
     CrossModalExperiment,
     ModalityInformativenessExperiment,
     CompositionExperiment,
+    SupplyPanelExperiment,
 )
 
 ENGAGEMENT_BASED: tuple[type[Experiment], ...] = (
@@ -68,6 +71,7 @@ ENGAGEMENT_BASED: tuple[type[Experiment], ...] = (
     AblationExperiment,
     CognitiveLoadExperiment,
     AffectCuriosityExperiment,
+    FixedEffectsExperiment,
 )
 
 _REGISTRY: tuple[type[Experiment], ...] = ROADMAP + SUPPLY_SIDE + ENGAGEMENT_BASED
