@@ -162,7 +162,22 @@ class CrossPlatformExperiment(Experiment):
         ].reset_index(drop=True)
         tables["Примерни съответствия"] = examples
 
+        # --- пренася ли се профилът на медията между платформите ------------
+        # Тази проверка НЕ иска съответстващи двойки — само профили по медии.
+        # Затова ползва целия корпус, а не тримесечния прозорец: при шест медии
+        # ранговата корелация е достатъчно нестабилна и без да я смятаме върху
+        # една осма от данните.
+        portability = _portability(data.frame, MIN_ITEMS_FOR_PROFILE)
+        if not portability.empty:
+            tables["Пренасяне на профила между платформите"] = portability
+
         figures: dict[str, object] = {}
+        if not portability.empty:
+            figures["Пренася ли се профилът"] = viz.horizontal_bar(
+                portability.set_index("конструкт")["ρ (уеб ↔ facebook)"],
+                title="Съгласие между подредбите на медиите по платформа",
+                x_label="Spearman ρ",
+            )
         if not constructs_only.empty:
             matrix = constructs_only.pivot(
                 index="конструкт", columns="двойка", values="средна разлика (SD)"
@@ -203,6 +218,28 @@ class CrossPlatformExperiment(Experiment):
                 "**Забележимостта също не е сравнима** — четири от осемте ѝ признака "
                 "са броеве (главни думи, възклицания, емоджита, кавички) и растат с "
                 "дължината. Двойката web → youtube е сравнима изцяло."
+            )
+
+        if not portability.empty:
+            travels = portability[portability["ρ (уеб ↔ facebook)"] > 0.4]["конструкт"]
+            flips = portability[portability["ρ (уеб ↔ facebook)"] < -0.2]["конструкт"]
+            if len(travels) and len(flips):
+                notes.append(
+                    "Профилът на медията се пренася между платформите при "
+                    + ", ".join(travels)
+                    + ", но се обръща при "
+                    + ", ".join(flips)
+                    + ". Тоест редакционната идентичност пътува в емоционалния и "
+                    "реторичния регистър, но не и в типографските сигнали — заглавен "
+                    "слот и социална публикация са различни платна. Следствие за "
+                    "текста: твърдение „медия X е по-сензационна“ трябва да посочва "
+                    "платформата, ако се отнася за забележимост."
+                )
+            notes.append(
+                "⚠ Ранговата корелация е върху малкото медии, присъстващи и на двете "
+                "платформи. При толкова малка извадка отделната стойност не е "
+                "значима; тежест има само систематичността на модела през всички "
+                "конструкти. Това е основателна хипотеза, не установен факт."
             )
 
         strongest = (
@@ -392,3 +429,87 @@ def _paired_tests(
     if "конструкт" in table.columns and "признак" in table.columns:
         table["конструкт"] = table["конструкт"].fillna(table["признак"])
     return table
+
+
+#: Минимум публикации, за да има медия профил на дадена платформа. Под този
+#: праг средното е шум и внася фалшиви разминавания в подредбата.
+MIN_ITEMS_FOR_PROFILE = 200
+
+#: Конструкти, чиито съставки са **дялове**, а не броеве. Само те са сравними
+#: между платформи: броят расте с дължината на текста, а публикацията във
+#: Facebook е системно по-дълга от заглавие. Забележимостта тук е орязана до
+#: относителните си признаци точно по тази причина.
+COMPARABLE_CONSTRUCTS: dict[str, list[str]] = {
+    "негативност": ["t_negative"],
+    "положителност": ["t_positive"],
+    "емоционална възбуда": ["t_arousal"],
+    "въпросна рамка": ["t_has_question", "t_question_word"],
+    "подмамване": [
+        "t_deictic", "t_curiosity_lexicon", "t_second_person",
+        "t_imperative", "t_superlative",
+    ],
+    "забележимост (само дялове)": [
+        "t_upper_share", "t_media_marker", "t_attribution", "t_punct_density",
+    ],
+    "четимост": ["t_lix", "t_long_word_share", "t_type_token_ratio"],
+}
+
+
+def _portability(frame: pd.DataFrame, min_items: int) -> pd.DataFrame:
+    """Съвпада ли подредбата на медиите по конструкт между уеб и Facebook.
+
+    Въпросът е дали „медия X е по-сензационна“ изобщо има смисъл без да се
+    посочи платформата. Ако подредбите съвпадат, медията е стабилна единица;
+    ако се обръщат, профилът ѝ е свойство на двойката медия × платформа.
+    """
+    if "platform" not in frame.columns:
+        return pd.DataFrame()
+
+    both = set(frame.loc[frame["platform"] == "facebook", "outlet_name"]) & set(
+        frame.loc[frame["platform"] == "web", "outlet_name"]
+    )
+    if len(both) < 4:
+        return pd.DataFrame()
+
+    work = frame[frame["outlet_name"].isin(both)]
+    rows: list[dict[str, object]] = []
+
+    for construct, columns in COMPARABLE_CONSTRUCTS.items():
+        present = [c for c in columns if c in work.columns]
+        if not present:
+            continue
+
+        profiles = {}
+        for platform in ("web", "facebook"):
+            block = work[work["platform"] == platform]
+            counts = block.groupby("outlet_name").size()
+            keep = counts[counts >= min_items].index
+            block = block[block["outlet_name"].isin(keep)]
+            if block.empty:
+                break
+            standardized = (block[present] - block[present].mean()) / block[
+                present
+            ].std().replace(0, np.nan)
+            profiles[platform] = standardized.mean(axis=1).groupby(
+                block["outlet_name"]
+            ).mean()
+
+        if len(profiles) < 2:
+            continue
+        shared = profiles["web"].index.intersection(profiles["facebook"].index)
+        if len(shared) < 4:
+            continue
+
+        rho = profiles["web"][shared].corr(profiles["facebook"][shared], method="spearman")
+        rows.append(
+            {
+                "конструкт": construct,
+                "ρ (уеб ↔ facebook)": round(float(rho), 3),
+                "медии": len(shared),
+                "пренася се": bool(rho > 0.4),
+            }
+        )
+
+    if not rows:
+        return pd.DataFrame()
+    return pd.DataFrame(rows).sort_values("ρ (уеб ↔ facebook)", ascending=False)

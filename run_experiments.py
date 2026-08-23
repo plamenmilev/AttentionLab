@@ -100,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     overrides = dict(_parse_param(item) for item in args.param)
 
     results = []
+    failures: list[str] = []
     for experiment in selected:
         print(f"\n=== {experiment.id} — {experiment.title} ===")
         applicable = {
@@ -108,7 +109,10 @@ def main(argv: list[str] | None = None) -> int:
         try:
             result = experiment.run(data, **applicable)
         except Exception as exc:
-            print(f"  ПРОВАЛ: {exc}", file=sys.stderr)
+            # Провалът се брои: иначе при `--all` един счупен експеримент минава
+            # незабелязано и липсата му се открива чак в експорта.
+            failures.append(f"{experiment.id}: {type(exc).__name__}: {exc}")
+            print(f"  ПРОВАЛ: {type(exc).__name__}: {exc}", file=sys.stderr)
             continue
 
         print(f"  {result.summary}")
@@ -126,6 +130,12 @@ def main(argv: list[str] | None = None) -> int:
     if results:
         path = summary_report(results, config)
         print(f"\nобобщение: {path}")
+
+    if failures:
+        print(f"\nПРОВАЛЕНИ: {len(failures)} от {len(selected)}", file=sys.stderr)
+        for failure in failures:
+            print(f"  {failure}", file=sys.stderr)
+        return 1
 
     return 0
 
