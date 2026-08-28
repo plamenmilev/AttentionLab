@@ -425,7 +425,8 @@ python -c "from attentionlab.youtube_stats import collect; collect()"
 | `attentionlab/roadmap.py` | проверка дали пътната карта е в крак с резултатите |
 | `docs/` | пътната карта на експериментите |
 | `docs/памет/` | работните бележки на асистента, копирани за версионен контрол |
-| `vre/` | самостоятелният ноутбук за средата на Meta |
+| `vre/attentionlab_facebook.py` | източникът на ноутбука за средата на Meta |
+| `vre/build_notebook.py` | сглобява `.ipynb` от него — пуска се след всяка поправка |
 | `app/` | уеб интерфейсът (Streamlit) |
 | `run_experiments.py` | изпълнение от команден ред |
 
