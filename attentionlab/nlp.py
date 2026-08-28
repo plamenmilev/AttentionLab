@@ -206,7 +206,14 @@ def frequency_table(
         if count >= min_count
     ]
 
-    table = pd.DataFrame(rows).sort_values("честота", ascending=False)
+    columns = ["израз", "честота", "документи", "дял документи"]
+    if not rows:
+        # Празен резултат е законен: група с малко документи не преминава прага
+        # `min_count`. Без изрична схема тук `sort_values` пада с KeyError и
+        # проваля целия експеримент заради една малка група.
+        return pd.DataFrame(columns=columns)
+
+    table = pd.DataFrame(rows, columns=columns).sort_values("честота", ascending=False)
     return table.head(top).reset_index(drop=True) if top else table.reset_index(drop=True)
 
 

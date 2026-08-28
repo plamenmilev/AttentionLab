@@ -26,6 +26,7 @@ from ..nlp import (
     preprocess,
 )
 from ..pipeline import AnalysisData
+from ..timeutils import study_year, study_year_label
 from .base import Experiment, ExperimentResult, Param
 
 
@@ -143,14 +144,35 @@ class PreprocessingExperiment(Experiment):
             key = (
                 frame["outlet_name"].astype(str)
                 if options["group_by"] == "медия"
-                else pd.to_datetime(frame["published_at"], utc=True).dt.year.astype(str)
+                else pd.Series(
+                    # Същата конвенция като в B1: годината тече от юли до юни,
+                    # иначе първата и последната кошница са половинки.
+                    [
+                        study_year_label(y)
+                        for y in study_year(
+                            pd.to_datetime(frame["published_at"], utc=True).dt.tz_convert(
+                                self.config.project.timezone
+                            )
+                        )
+                    ],
+                    index=frame.index,
+                )
             )
             frame = frame.assign(_група=key.to_numpy())
 
             rows = []
             distinctive: list[pd.DataFrame] = []
+            skipped: list[str] = []
             for group, subset in frame.groupby("_група", sort=True):
                 docs = list(subset["_леми"])
+                table = frequency_table(docs, n=1, top=15, min_count=min_count)
+                if table.empty:
+                    # Група под прага `min_count` не дава речник. Среща се при
+                    # остатъчни записи извън периода на събиране и при много
+                    # малка медия — пропуска се, вместо да проваля разреза.
+                    skipped.append(f"{group} ({len(docs)} записа)")
+                    continue
+
                 group_stats = lexical_stats(docs)
                 rows.append(
                     {
@@ -162,9 +184,14 @@ class PreprocessingExperiment(Experiment):
                         "нормализирана ентропия": round(normalized_entropy(docs), 4),
                     }
                 )
-                table = frequency_table(docs, n=1, top=15, min_count=min_count)
                 table.insert(0, options["group_by"], group)
                 distinctive.append(table)
+
+            if skipped:
+                notes.append(
+                    "Пропуснати групи без достатъчно записи за речник: "
+                    + ", ".join(skipped)
+                )
 
             profile = pd.DataFrame(rows)
             tables[f"Профил по {options['group_by']}"] = profile
