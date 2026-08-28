@@ -137,6 +137,7 @@ def load_all(
         return empty_frame(), reports
 
     combined = pd.concat(frames, ignore_index=True)
+    combined = apply_study_period(combined, config)
     combined = combined.sort_values("published_at", kind="stable").reset_index(drop=True)
     return combined, reports
 
@@ -175,8 +176,33 @@ def load_window(
     if date_to:
         frame = frame[published <= pd.Timestamp(date_to, tz="UTC")]
 
-    frame = finalize(frame, dataset)
+    frame = apply_study_period(finalize(frame, dataset), config)
     return frame.sort_values("published_at", kind="stable").reset_index(drop=True)
+
+
+def apply_study_period(frame: pd.DataFrame, config: Config | None = None) -> pd.DataFrame:
+    """Отрязва записите извън периода на изследването.
+
+    Прилага се и на двата пътя към данните — общата таблица и прозореца на
+    отделна платформа — защото B1 и S5 минават през втория и иначе биха видели
+    друг период от останалите експерименти.
+
+    Границата е по **местно** време: месечните кошници също са местни, тъй че
+    рязане в UTC би преместило част от последния ден в съседен месец.
+    """
+    config = config or get_config()
+    start, end = config.project.period_from, config.project.period_to
+    if frame.empty or not (start or end):
+        return frame
+
+    zone = config.project.timezone
+    published = pd.to_datetime(frame["published_at"], utc=True).dt.tz_convert(zone)
+    keep = pd.Series(True, index=frame.index)
+    if start:
+        keep &= published >= pd.Timestamp(start, tz=zone)
+    if end:
+        keep &= published < pd.Timestamp(end, tz=zone)
+    return frame[keep]
 
 
 def apply_sampling(frame: pd.DataFrame, config: Config | None = None) -> pd.DataFrame:

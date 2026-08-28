@@ -189,6 +189,12 @@ def build_analysis_frame(
         return AnalysisData(frame, [], notes=["няма налични данни"])
 
     notes: list[str] = []
+    if config.project.period_from or config.project.period_to:
+        notes.append(
+            f"Период на изследването: {config.project.period_from or '…'} — "
+            f"{config.project.period_to or '…'} (изключващо горната граница), "
+            "приложен върху всички датасети."
+        )
     if config.sampling.enabled:
         notes.append(
             f"Работи се върху извадка ({config.sampling.describe()}). "
