@@ -16,7 +16,7 @@ config = page("Признаци", "🔬")
 st.title("Признаци")
 st.markdown(
     "Признаците са групирани по **конструкт**, не по удобство на изчислението — "
-    "аблацията в E3 работи именно върху тези групи."
+    "аблацията в E2 работи именно върху тези групи."
 )
 
 data = require_data()
@@ -54,6 +54,18 @@ else:
     st.dataframe(describe.reset_index(), use_container_width=True, hide_index=True)
 
     chosen = st.selectbox("Разпределение на признак", columns)
+
+    # Същата цел, която ползват експериментите: изчистената от възрастта, а не
+    # само z-стойността в медията. Резервният вариант е за корпус без `age_days`.
+    target = next(
+        (
+            name
+            for name in ("y_age_adjusted", "y_relative")
+            if name in data.frame.columns and data.frame[name].notna().any()
+        ),
+        None,
+    )
+
     left, right = st.columns(2)
     with left:
         st.plotly_chart(
@@ -61,13 +73,20 @@ else:
             use_container_width=True,
         )
     with right:
-        st.plotly_chart(
-            viz.binned_means(
-                data.frame, chosen, "y_relative", bins=10,
-                title=f"Внимание по квантили на {chosen}",
-            ),
-            use_container_width=True,
-        )
+        if target is None:
+            st.info(
+                "Няма метрики за ангажираност в заредения корпус — само "
+                "разпределението на признака е налично.",
+                icon="ℹ️",
+            )
+        else:
+            st.plotly_chart(
+                viz.binned_means(
+                    data.frame, chosen, target, bins=10,
+                    title=f"Внимание по квантили на {chosen} · `{target}`",
+                ),
+                use_container_width=True,
+            )
 
 with st.expander("Лексикони (за методологичното приложение)"):
     from attentionlab.features.lexicons import lexicon_table
