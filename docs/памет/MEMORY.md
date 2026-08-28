@@ -1,6 +1,6 @@
 - [Дисертация: икономика на вниманието](dissertation-attention-economy.md) — темата, датасетите и проектът AttentionLab; NewsStats е нещо друго.
 - [AttentionLab: локална среда](attentionlab-local-setup.md) — venv, pandas 3, защо E6/E8 мълчат без sentence-transformers.
-- [Facebook през Meta Content Library](facebook-content-library.md) — квота по изтеглени записи, потвърждаване на страници, какво остава за БТВ.
+- [Facebook през Meta Content Library](facebook-content-library.md) — квота по изтеглени записи, потвърждаване на страници, описанието при изнасяне.
 - [Батерията без извадки](attentionlab-final-run.md) — кои тавани отпаднаха, защо A1 и B1 са изключения.
 - [Находки за възвръщаемостта](attention-returns-findings.md) — намаляващата конверсия и гневът; и защо „негативността работи“ е погрешно четене.
 - [Праговете за близост](similarity-threshold-calibration.md) — измерените числа и защо старата обосновка беше от погрешното разпределение.
