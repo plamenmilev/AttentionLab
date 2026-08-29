@@ -432,6 +432,7 @@ python -c "from attentionlab.youtube_stats import collect; collect()"
 | `docs/памет/` | работните бележки на асистента, копирани за версионен контрол |
 | `vre/attentionlab_facebook.py` | източникът на ноутбука за средата на Meta |
 | `vre/build_notebook.py` | сглобява `.ipynb` от него — пуска се след всяка поправка |
+| `vre/диагностика_покритие.py` | еднократна проверка защо API-то връща 85% от онова, което интерфейсът показва |
 | `app/` | уеб интерфейсът (Streamlit) |
 | `run_experiments.py` | изпълнение от команден ред |
 
