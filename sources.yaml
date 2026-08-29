@@ -129,12 +129,27 @@ outlets:
     type: "телевизия"
     url: "https://www.youtube.com/@bTVMediaGroup"
     coverage: "2024-07-01/2026-06-30"
+  # Събран по грешка: @novanews2851 е "Nova News" — денонощният новинарски
+  # канал на групата, а не новинарската емисия. Уеб източникът (nova.bg/news) и
+  # страницата във Facebook (novinite.nova) сочат втория, тъй че този канал не
+  # е същата редакционна единица. Редът се запазва, за да остане следа, че е
+  # проверен и отхвърлен; 2 147 видеа стоят в `data/raw/youtube/400047.ods`.
   - id: 400047
+    platform: youtube
+    outlet: "NOVA NEWS"
+    name: "NOVA NEWS (грешен канал — не влиза в анализа)"
+    type: "телевизия"
+    url: "https://www.youtube.com/@novanews2851"
+    coverage: "2024-07-01/2026-06-30"
+    include: false
+  # Правилният канал. Данните още не са събрани — виж README, раздел
+  # „Събиране на липсващото“.
+  - id: 400048
     platform: youtube
     outlet: "Новините на NOVA"
     name: "Новините на NOVA"
     type: "телевизия"
-    url: "https://www.youtube.com/@novanews2851"
+    url: "https://www.youtube.com/@novinitenanova_official"
     coverage: "2024-07-01/2026-06-30"
   - id: 400031
     platform: youtube

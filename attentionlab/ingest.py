@@ -49,6 +49,7 @@ class IngestReport:
     unknown_sources: list[str] = field(default_factory=list)
     thumbnails_matched: int = 0
     thumbnails_missing: int = 0
+    excluded: list[str] = field(default_factory=list)
     output: Path | None = None
 
     def to_frame(self) -> pd.DataFrame:
@@ -58,6 +59,7 @@ class IngestReport:
             ("записи", f"{self.rows:,}".replace(",", " ")),
             ("отпаднали · без дата", str(self.dropped_no_date)),
             ("отпаднали · без текст", str(self.dropped_no_text)),
+            ("изключени източници", ", ".join(self.excluded) or "—"),
         ]
         if self.thumbnails_matched or self.thumbnails_missing:
             total = self.thumbnails_matched + self.thumbnails_missing
@@ -206,6 +208,15 @@ def ingest_platform(
 
     registry = sources[sources["platform"] == platform].set_index("id")
     report = IngestReport(platform=platform)
+
+    # Източник с `include: false` остава в регистъра, но не влиза в анализа.
+    # Редът се запазва нарочно: изтритият ред заличава следата и следващия път
+    # никой не помни, че този канал е бил проверен и отхвърлен. Така грешката
+    # се помни заедно с поправката си.
+    if "include" in registry.columns:
+        изключени = registry[registry["include"] == False]  # noqa: E712
+        report.excluded = [f"{i} ({r['name']})" for i, r in изключени.iterrows()]
+        registry = registry[registry["include"] != False]  # noqa: E712
     frames: list[pd.DataFrame] = []
 
     for path in sorted(folder.glob("*.ods")):
