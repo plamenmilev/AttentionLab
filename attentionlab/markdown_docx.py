@@ -29,6 +29,8 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
+from .console import writable_console
+
 BODY_FONT = "Georgia"
 MONO_FONT = "Consolas"
 ACCENT = RGBColor(0x1F, 0x3A, 0x5F)
@@ -232,6 +234,7 @@ def _table(document, block: list[str]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    writable_console()
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
         # Кратка подсказка вместо целия docstring: конзолата под Windows е с

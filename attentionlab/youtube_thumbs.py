@@ -41,6 +41,7 @@ from urllib.parse import urlparse
 import requests
 
 from .config import Config, get_config
+from .console import writable_console
 
 #: `.../vi/<video_id>/mqdefault.jpg` → video_id. Вариантът `vi_webp` се среща
 #: при по-нови записи и сочи същото видео.
@@ -317,6 +318,7 @@ def sources(config: Config | None = None) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    writable_console()
     parser = argparse.ArgumentParser(
         description="Сваля YouTube миниатюрите и ги подрежда за поглъщането.",
     )
