@@ -55,7 +55,7 @@ python run_experiments.py --ingest --all
 **Четири** медии присъстват и на трите платформи — БНТ Новини, bTV Новините,
 Новините на NOVA и БТА. Facebook покрива шест, YouTube — девет, но се препокриват
 само в тези четири. 24 Часа и Труд са в уеб и Facebook, но нямат YouTube канал в
-корпуса; Bloomberg, Bulgaria ON AIR, Euronews Bulgaria, Агенция БГНЕС и Блиц са в
+корпуса; Bloomberg, Bulgaria ON AIR, Euronews Bulgaria, БГНЕС и Блиц са в
 уеб и YouTube, но не и във Facebook; DW, БНР Новини и Евроком са само в уеб.
 
 **Годината тече от юли до юни.** И трите платформи започват през юли и свършват

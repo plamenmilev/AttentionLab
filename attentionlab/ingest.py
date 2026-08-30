@@ -51,6 +51,8 @@ class IngestReport:
     thumbnails_matched: int = 0
     thumbnails_missing: int = 0
     excluded: list[str] = field(default_factory=list)
+    excluded_ids: list[str] = field(default_factory=list)
+    metrics_matched: int = 0
     output: Path | None = None
 
     def to_frame(self) -> pd.DataFrame:
@@ -61,6 +63,7 @@ class IngestReport:
             ("отпаднали · без дата", str(self.dropped_no_date)),
             ("отпаднали · без текст", str(self.dropped_no_text)),
             ("изключени източници", ", ".join(self.excluded) or "—"),
+            ("видеа с метрики", str(self.metrics_matched) if self.metrics_matched else "—"),
         ]
         if self.thumbnails_matched or self.thumbnails_missing:
             total = self.thumbnails_matched + self.thumbnails_missing
@@ -231,11 +234,17 @@ def ingest_platform(
     if "include" in registry.columns:
         изключени = registry[registry["include"] == False]  # noqa: E712
         report.excluded = [f"{i} ({r['name']})" for i, r in изключени.iterrows()]
+        report.excluded_ids = [str(i) for i in изключени.index]
         registry = registry[registry["include"] != False]  # noqa: E712
     frames: list[pd.DataFrame] = []
 
+    изключени_номера = set(report.excluded_ids)
     for path in sorted(folder.glob("*.ods")):
         source_id = path.stem
+        # Филтърът върху регистъра не стига: файлът все пак се чете и редовете
+        # му влизат като „непознат сорс“. Пропускането трябва да е тук.
+        if source_id in изключени_номера:
+            continue
         say(f"{platform}/{path.name}")
 
         raw = read_ods(path)
@@ -261,6 +270,20 @@ def ingest_platform(
     output = config.paths.resolved("interim") / f"{platform}.parquet"
     combined.to_parquet(output, index=False)
     report.output = output
+
+    # Гледанията се събират отделно (квота към Data API) и досега се слепваха
+    # ръчно. Пропуснатата стъпка оставяше `view_count` липсваща и зареждането
+    # падаше чак при първия експеримент — далеч от причината.
+    if platform == "youtube":
+        from .youtube_stats import attach_to_youtube, read_stats
+
+        if read_stats(config) is not None:
+            _, покритие = attach_to_youtube(config)
+            report.metrics_matched = покритие
+            say(f"{platform}: слепени метрики за {покритие} видеа")
+        else:
+            say(f"{platform}: ⚠ няма събрана статистика — метриките ще липсват")
+
     say(f"{platform}: {report.rows} записа → {output.name}")
     return report
 

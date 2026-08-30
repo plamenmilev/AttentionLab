@@ -74,7 +74,7 @@ outlets:
   - id: 376
     platform: web
     outlet: "DW"
-    name: "DW на български"
+    name: "DW"
     type: "радио"
     url: "https://www.dw.com/bg"
     coverage: "2021-07-01/2026-06-30"
@@ -94,8 +94,8 @@ outlets:
     coverage: "2021-07-01/2026-06-30"
   - id: 40
     platform: web
-    outlet: "Агенция БГНЕС"
-    name: "Агенция БГНЕС"
+    outlet: "БГНЕС"
+    name: "БГНЕС"
     type: "агенция"
     url: "https://bgnes.bg"
     coverage: "2021-07-01/2026-06-30"
@@ -118,14 +118,14 @@ outlets:
   - id: 400002
     platform: youtube
     outlet: "БНТ Новини"
-    name: "БНТ Новини"
+    name: "БНТ"
     type: "телевизия"
     url: "https://www.youtube.com/@BNT1"
     coverage: "2024-07-01/2026-06-30"
   - id: 400004
     platform: youtube
     outlet: "bTV Новините"
-    name: "bTV Новините"
+    name: "bTV"
     type: "телевизия"
     url: "https://www.youtube.com/@bTVMediaGroup"
     coverage: "2024-07-01/2026-06-30"
@@ -196,7 +196,7 @@ outlets:
   - id: 400031
     platform: youtube
     outlet: "Bloomberg"
-    name: "Bloomberg"
+    name: "Bloomberg TV Bulgaria"
     type: "телевизия"
     url: "https://www.youtube.com/@bloombergtvbulgaria"
     coverage: "2024-07-01/2026-06-30"
@@ -216,22 +216,22 @@ outlets:
     coverage: "2024-07-01/2026-06-30"
   - id: 400023
     platform: youtube
-    outlet: "Агенция БГНЕС"
-    name: "Агенция БГНЕС"
+    outlet: "БГНЕС"
+    name: "BGNES"
     type: "агенция"
     url: "https://www.youtube.com/@BGNESAgency"
     coverage: "2024-07-01/2026-06-30"
   - id: 400005
     platform: youtube
     outlet: "Блиц"
-    name: "Блиц"
+    name: "Blitz News"
     type: "агенция"
     url: "https://www.youtube.com/@BlitzBGNews"
     coverage: "2024-07-01/2026-06-30"
   - id: 400019
     platform: youtube
     outlet: "БТА"
-    name: "БТА"
+    name: "Bulgarian News Agency"
     type: "агенция"
     url: "https://www.youtube.com/@BulgarianNewsAgency"
     coverage: "2024-07-01/2026-06-30"
@@ -240,7 +240,7 @@ outlets:
   - id: 200030
     platform: facebook
     outlet: "БНТ Новини"
-    name: "БНТ Новини"
+    name: "Новините на БНТ"
     type: "телевизия"
     url: "https://www.facebook.com/novinite.bnt/"
     coverage: "2023-07-01/2026-06-30"
@@ -264,7 +264,7 @@ outlets:
   - id: 200040
     platform: facebook
     outlet: "24 Часа"
-    name: "24 Часа"
+    name: "24 часа"
     type: "вестник"
     url: "https://www.facebook.com/24chasa/"
     coverage: "2023-07-01/2026-06-30"
@@ -299,7 +299,7 @@ outlets:
   - id: 200301
     platform: facebook
     outlet: "БНТ Новини"
-    name: "БНТ Новини"
+    name: "Новините на БНТ"
     type: "телевизия"
     url: "https://www.facebook.com/novinite.bnt"
     username: "novinite.bnt"
@@ -323,7 +323,7 @@ outlets:
   - id: 200304
     platform: facebook
     outlet: "Bloomberg"
-    name: "Bloomberg"
+    name: "Bloomberg TV Bulgaria"
     type: "телевизия"
     url: "https://www.facebook.com/BloombergTVBG"
     username: "BloombergTVBG"
@@ -347,7 +347,7 @@ outlets:
   - id: 200307
     platform: facebook
     outlet: "БНР Новини"
-    name: "БНР Новини"
+    name: "БНР"
     type: "радио"
     url: "https://www.facebook.com/bnradio"
     username: "bnradio"
@@ -355,7 +355,7 @@ outlets:
   - id: 200308
     platform: facebook
     outlet: "DW"
-    name: "DW"
+    name: "DW Български"
     type: "радио"
     url: "https://www.facebook.com/dw.bulgarian"
     username: "dw.bulgarian"
@@ -363,7 +363,7 @@ outlets:
   - id: 200309
     platform: facebook
     outlet: "24 Часа"
-    name: "24 Часа"
+    name: "24 часа"
     type: "вестник"
     url: "https://www.facebook.com/24chasa"
     username: "24chasa"
@@ -378,8 +378,8 @@ outlets:
     coverage: "2023-07-01/2026-06-30"
   - id: 200311
     platform: facebook
-    outlet: "Агенция БГНЕС"
-    name: "Агенция БГНЕС"
+    outlet: "БГНЕС"
+    name: "БГНЕС"
     type: "агенция"
     url: "https://www.facebook.com/NewsBGNES"
     username: "NewsBGNES"
@@ -387,7 +387,7 @@ outlets:
   - id: 200312
     platform: facebook
     outlet: "Блиц"
-    name: "Блиц"
+    name: "Blitz.bg"
     type: "агенция"
     url: "https://www.facebook.com/blitz.bg"
     username: "blitz.bg"

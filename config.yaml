@@ -69,6 +69,10 @@ datasets:
       comments: "comments"
       shares: "shares"
       views: "views"
+      # Възрастта към момента на измерване — без нея целевата променлива не може
+      # да се изчисти и Facebook остава само за анализ на предлагането.
+      age_days: "age_days"
+      content_format: "content_type"
     timestamp:
       kind: "iso"
       timezone: "Europe/Sofia"

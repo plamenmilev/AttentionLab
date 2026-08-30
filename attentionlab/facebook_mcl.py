@@ -55,7 +55,7 @@ USERNAME_TO_OUTLET = {
     "bg.euronews": "Euronews Bulgaria",
     "bnradio": "БНР Новини",
     "dw.bulgarian": "DW",
-    "NewsBGNES": "Агенция БГНЕС",
+    "NewsBGNES": "БГНЕС",
     "blitz.bg": "Блиц",
     "EurocomNews": "Евроком",
 }
@@ -160,9 +160,17 @@ def build(config: Config | None = None, *, progress=None) -> MclReport:
         frame["url"] = "https://www.facebook.com/" + username + "/posts/" + raw["id"].astype(str)
         frame["content_type"] = raw.get("content_type", pd.Series(pd.NA, index=raw.index))
         frame["lang"] = raw.get("lang", pd.Series(pd.NA, index=raw.index))
-        frame["views_measured_at"] = pd.to_datetime(
+        # Възрастта към момента на измерване е задължителна за целевата
+        # променлива: без нея по-старите публикации изглеждат по-успешни само
+        # защото са трупали реакции по-дълго. Content Library дава точния момент
+        # на измерване, тъй че тук не се допуска — изчислява се.
+        измерено = pd.to_datetime(
             raw.get("statistics.views_date_last_refreshed"), utc=True, errors="coerce"
         )
+        frame["views_measured_at"] = измерено
+        frame["age_days"] = (
+            измерено - frame["published_at"]
+        ).dt.total_seconds() / 86400.0
 
         for source, target in {**METRICS, **REACTIONS}.items():
             frame[target] = pd.to_numeric(raw.get(source), errors="coerce")

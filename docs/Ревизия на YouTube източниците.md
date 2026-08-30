@@ -17,7 +17,7 @@
 | Блиц | `@BlitzBGNews` | 1 231 | 926с | 62% | дълги интервюта |
 | Bulgaria ON AIR | `@bulgariaonair` | 7 828 | 753с | 62% | предавания |
 | bTV Новините | `@bTVMediaGroup` | 6 396 | 340с | | смесено |
-| Агенция БГНЕС | `@BGNESAgency` | 4 248 | 239с | | |
+| БГНЕС | `@BGNESAgency` | 4 248 | 239с | | |
 | БТА | `@BulgarianNewsAgency` | 13 340 | 195с | | |
 | Euronews Bulgaria | `@EuronewsBulgaria` | 13 017 | 145с | | |
 | Новините на NOVA | `@novinitenanova_official` | 11 873 | **104с** | | нарязани новини |

@@ -38,7 +38,7 @@
 | присъствие | медии |
 |:--|:--|
 | уеб + Facebook | 24 Часа, Труд |
-| уеб + YouTube | Bloomberg, Bulgaria ON AIR, Euronews Bulgaria, Агенция БГНЕС, Блиц |
+| уеб + YouTube | Bloomberg, Bulgaria ON AIR, Euronews Bulgaria, БГНЕС, Блиц |
 | само уеб | DW, БНР Новини, Евроком |
 
 Facebook покрива шест медии, YouTube — девет, но се препокриват само в четири.

@@ -15,7 +15,13 @@ import pandas as pd
 # Ключове на каноничната схема, групирани по роля.
 IDENTITY_COLUMNS = ["item_id", "platform", "dataset", "outlet_name", "lang"]
 TIME_COLUMNS = ["published_at"]
-CONTENT_COLUMNS = ["title", "text", "url", "image_path", "duration_s"]
+#: `content_format` е форматът на публикацията, доколкото платформата го обявява:
+#: снимка, връзка, видео, албум във Facebook. Не е украса — медианният дял от
+#: показванията е 0.62% при връзките и 0.96% при снимките, а съставът се
+#: различава крайно между медиите (Труд 67% снимки, bTV 96% връзки). Без този
+#: контрол сравненията между медиите смесват формат с редакционен стил.
+#: YouTube има свой аналог в `duration_s`; уеб няма такова понятие.
+CONTENT_COLUMNS = ["title", "text", "url", "image_path", "duration_s", "content_format"]
 ENGAGEMENT_COLUMNS = ["views", "likes", "comments", "shares", "reactions"]
 
 #: Възраст на публикацията към момента на измерване на метриките, в дни.
@@ -52,6 +58,7 @@ _STRING_COLUMNS = [
     "text",
     "url",
     "image_path",
+    "content_format",
 ]
 
 
