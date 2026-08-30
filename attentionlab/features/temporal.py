@@ -42,7 +42,20 @@ def extract_temporal_features(frame: pd.DataFrame, *, timezone: str = "Europe/Be
     features["t_dow_cos"] = np.cos(2 * np.pi * dow / 7.0)
     features["t_is_weekend"] = (dow >= 5).astype(float)
 
-    features["t_outlet_load_24h"] = _rolling_count(frame, published, ["outlet_name"], "24h")
+    # Товарът на медията се брои **в рамките на платформата**, не общо.
+    #
+    # Групиране само по медия смесва потоците: уеб статия на БТА броеше и
+    # facebook публикациите ѝ в същия прозорец. Тогава признакът мери не
+    # „колко публикува тази медия“, а „колко от нея сме събрали“ — и уеб
+    # експериментите се променят, когато Facebook порасне. При разширението от
+    # 6 на 13 медии във Facebook точно това стана: разпознаваемостта в S8 падна
+    # от 0.45 на 0.33 при непроменен уеб корпус.
+    #
+    # Публикацията се конкурира с останалите в СВОЯ поток: читателят на сайта
+    # не вижда Facebook страницата в същия момент.
+    features["t_outlet_load_24h"] = _rolling_count(
+        frame, published, ["outlet_name", "platform"], "24h"
+    )
     features["t_platform_load_1h"] = _rolling_count(frame, published, ["platform"], "1h")
 
     # Време от предишната публикация на същия източник — паузата определя
@@ -51,7 +64,7 @@ def extract_temporal_features(frame: pd.DataFrame, *, timezone: str = "Europe/Be
     ordered = frame.loc[order]
     delta = (
         published.loc[order]
-        .groupby(ordered["outlet_name"], sort=False)
+        .groupby([ordered["outlet_name"], ordered["platform"]], sort=False)
         .diff()
         .dt.total_seconds()
         / 3600.0
@@ -60,7 +73,9 @@ def extract_temporal_features(frame: pd.DataFrame, *, timezone: str = "Europe/Be
 
     # Позиция в серия („burst“): колко публикации на същия източник вече са
     # излезли в рамките на 2 часа преди тази.
-    features["t_burst_position"] = _rolling_count(frame, published, ["outlet_name"], "2h")
+    features["t_burst_position"] = _rolling_count(
+        frame, published, ["outlet_name", "platform"], "2h"
+    )
 
     return features[ALL_TEMPORAL_FEATURES].astype(float)
 

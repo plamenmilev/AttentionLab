@@ -131,16 +131,31 @@ class CognitiveLoadExperiment(Experiment):
             ),
         }
 
-        is_inverted_u = (
+        # Знак, значимост и връх вътре в обхвата не стигат: при половин милион
+        # наблюдения квадратичен член от 3×10⁻⁶ излиза значим и обръща извода,
+        # докато обяснява 0.002% допълнителна вариация. Затова се иска и
+        # минимален размер — иначе експериментът нарушава правилото, което
+        # самата пътна карта поставя: значимостта не е размер.
+        MIN_DELTA_R2 = 0.001
+
+        значим = (
             quadratic["beta2"] < 0
             and quadratic["p2"] < self.config.stats.alpha
             and _peak_inside_range(quadratic, x)
         )
-        verdict = (
-            "Данните подкрепят обърнато-U връзка"
-            if is_inverted_u
-            else "Данните не подкрепят обърнато-U връзка"
-        )
+        съдържателен = (quadratic["r2"] - linear["r2"]) >= MIN_DELTA_R2
+        is_inverted_u = значим and съдържателен
+
+        if is_inverted_u:
+            verdict = "Данните подкрепят обърнато-U връзка"
+        elif значим:
+            verdict = (
+                "Обърнато-U се открива формално, но с пренебрежим размер "
+                f"(ΔR² = {quadratic['r2'] - linear['r2']:.5f} под прага "
+                f"{MIN_DELTA_R2}) — не се тълкува като находка"
+            )
+        else:
+            verdict = "Данните не подкрепят обърнато-U връзка"
 
         notes = list(data.notes)
         if options["control_outlet"]:
@@ -148,6 +163,12 @@ class CognitiveLoadExperiment(Experiment):
         if not is_inverted_u and quadratic["p2"] >= self.config.stats.alpha:
             notes.append(
                 "Квадратичният член не е значим — линейната спецификация е достатъчна."
+            )
+        if значим and not съдържателен:
+            notes.append(
+                f"⚠ Квадратичният член е значим (p = {quadratic['p2']:.4f}) при n = {len(x):,}, "
+                f"но добавя {quadratic['r2'] - linear['r2']:.5f} към R². Значимост при "
+                "стотици хиляди наблюдения не е доказателство за форма на връзката."
             )
 
         return self._result(
