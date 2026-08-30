@@ -62,6 +62,13 @@ datasets:
       title: "title"
       text: "text"
       url: "url"
+      # Метриките идват от изнесените таблици на Content Library. Собственото
+      # събиране нямаше нито една от тях — оттам и предишното описание, че
+      # Facebook мери само предлагането на внимание.
+      reactions: "reactions"
+      comments: "comments"
+      shares: "shares"
+      views: "views"
     timestamp:
       kind: "iso"
       timezone: "Europe/Sofia"

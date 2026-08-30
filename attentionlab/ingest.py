@@ -20,6 +20,7 @@ from typing import Callable, Iterator
 import pandas as pd
 import yaml
 
+from . import facebook_mcl
 from .config import ROOT, Config, get_config
 
 NS_TABLE = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
@@ -201,6 +202,20 @@ def ingest_platform(
     config = config or get_config()
     sources = load_sources() if sources is None else sources
     say = progress or (lambda _message: None)
+
+    # Facebook има два пътя на получаване. Изнесените от Content Library
+    # таблици са надмножество на онова, което даваше извличането през API-то:
+    # тринайсет медии вместо шест, 465 хиляди публикации вместо 185 хиляди, и
+    # метрики, каквито собственото събиране изобщо няма. Щом ги има, минава се
+    # през тях, а `.ods` файловете от собственото събиране остават на диска.
+    if platform == "facebook" and facebook_mcl.available(config):
+        mcl = facebook_mcl.build(config, progress=say)
+        report = IngestReport(platform=platform)
+        report.files, report.rows, report.output = mcl.files, mcl.rows, mcl.output
+        report.dropped_no_text = mcl.dropped_no_text
+        report.unknown_sources = mcl.dropped_unknown
+        report.excluded = ["собствено събиране (.ods) — заместено от Content Library"]
+        return report
 
     folder = config.paths.resolved("raw") / platform
     if not folder.exists():

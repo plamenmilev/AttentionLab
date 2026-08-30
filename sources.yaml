@@ -244,6 +244,7 @@ outlets:
     type: "телевизия"
     url: "https://www.facebook.com/novinite.bnt/"
     coverage: "2023-07-01/2026-06-30"
+    include: false
   - id: 200031
     platform: facebook
     outlet: "bTV Новините"
@@ -251,6 +252,7 @@ outlets:
     type: "телевизия"
     url: "https://www.facebook.com/btvnews/"
     coverage: "2023-07-01/2026-06-30"
+    include: false
   - id: 200034
     platform: facebook
     outlet: "Новините на NOVA"
@@ -258,6 +260,7 @@ outlets:
     type: "телевизия"
     url: "https://www.facebook.com/novinite.nova/"
     coverage: "2023-07-01/2026-06-30"
+    include: false
   - id: 200040
     platform: facebook
     outlet: "24 Часа"
@@ -265,6 +268,7 @@ outlets:
     type: "вестник"
     url: "https://www.facebook.com/24chasa/"
     coverage: "2023-07-01/2026-06-30"
+    include: false
   - id: 200041
     platform: facebook
     outlet: "Труд"
@@ -272,10 +276,127 @@ outlets:
     type: "вестник"
     url: "https://www.facebook.com/trud.bg/"
     coverage: "2023-07-01/2026-06-30"
+    include: false
   - id: 200206
     platform: facebook
     outlet: "БТА"
     name: "БТА"
     type: "агенция"
     url: "https://www.facebook.com/BulgarianNewsAgency"
+    coverage: "2023-07-01/2026-06-30"
+
+    include: false
+
+  # --- Facebook през изнесените таблици на Content Library --------------------
+  # Тези заместиха собственото събиране (редовете 2000xx по-горе, вече изключени):
+  # тринайсет медии вместо шест, 461 588 записа вместо 171 629, и метрики, каквито
+  # собственото събиране изобщо нямаше. Свързването медия ↔ страница минава през
+  # `surface.username`, не през номера на файла: имената на страници се повтарят
+  # между организации, а идентификаторите на Content Library нямат нищо общо с
+  # тези от Graph API.
+  #
+  # Евроком (@EurocomNews, ~75 000 публикации) чака възстановяване на квотата.
+  - id: 200301
+    platform: facebook
+    outlet: "БНТ Новини"
+    name: "БНТ Новини"
+    type: "телевизия"
+    url: "https://www.facebook.com/novinite.bnt"
+    username: "novinite.bnt"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200302
+    platform: facebook
+    outlet: "Новините на NOVA"
+    name: "Новините на NOVA"
+    type: "телевизия"
+    url: "https://www.facebook.com/novinite.nova"
+    username: "novinite.nova"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200303
+    platform: facebook
+    outlet: "bTV Новините"
+    name: "bTV Новините"
+    type: "телевизия"
+    url: "https://www.facebook.com/btvnews"
+    username: "btvnews"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200304
+    platform: facebook
+    outlet: "Bloomberg"
+    name: "Bloomberg"
+    type: "телевизия"
+    url: "https://www.facebook.com/BloombergTVBG"
+    username: "BloombergTVBG"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200305
+    platform: facebook
+    outlet: "Bulgaria ON AIR"
+    name: "Bulgaria ON AIR"
+    type: "телевизия"
+    url: "https://www.facebook.com/BulgariaONAIR"
+    username: "BulgariaONAIR"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200306
+    platform: facebook
+    outlet: "Euronews Bulgaria"
+    name: "Euronews Bulgaria"
+    type: "телевизия"
+    url: "https://www.facebook.com/bg.euronews"
+    username: "bg.euronews"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200307
+    platform: facebook
+    outlet: "БНР Новини"
+    name: "БНР Новини"
+    type: "радио"
+    url: "https://www.facebook.com/bnradio"
+    username: "bnradio"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200308
+    platform: facebook
+    outlet: "DW"
+    name: "DW"
+    type: "радио"
+    url: "https://www.facebook.com/dw.bulgarian"
+    username: "dw.bulgarian"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200309
+    platform: facebook
+    outlet: "24 Часа"
+    name: "24 Часа"
+    type: "вестник"
+    url: "https://www.facebook.com/24chasa"
+    username: "24chasa"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200310
+    platform: facebook
+    outlet: "Труд"
+    name: "Труд"
+    type: "вестник"
+    url: "https://www.facebook.com/trud.bg"
+    username: "trud.bg"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200311
+    platform: facebook
+    outlet: "Агенция БГНЕС"
+    name: "Агенция БГНЕС"
+    type: "агенция"
+    url: "https://www.facebook.com/NewsBGNES"
+    username: "NewsBGNES"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200312
+    platform: facebook
+    outlet: "Блиц"
+    name: "Блиц"
+    type: "агенция"
+    url: "https://www.facebook.com/blitz.bg"
+    username: "blitz.bg"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200313
+    platform: facebook
+    outlet: "БТА"
+    name: "БТА"
+    type: "агенция"
+    url: "https://www.facebook.com/BulgarianNewsAgency"
+    username: "BulgarianNewsAgency"
     coverage: "2023-07-01/2026-06-30"
