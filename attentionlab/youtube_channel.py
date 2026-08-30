@@ -114,6 +114,106 @@ def resolve_channel(session, handle: str, key: str, report: ChannelReport) -> st
     return uploads
 
 
+def enumerate_ids(
+    handle: str,
+    *,
+    since: str,
+    until: str,
+    config: Config | None = None,
+    key: str | None = None,
+    progress=None,
+) -> tuple[dict[str, pd.Timestamp], ChannelReport]:
+    """Само идентификаторите и времената им — без `videos.list`.
+
+    За сверка това стига и е двойно по-евтино: `contentDetails.videoPublishedAt`
+    в плейлиста вече е времето на публикуване, не на добавяне.
+    """
+    import requests
+
+    config = config or get_config()
+    key = key or api_key()
+    if not key:
+        raise RuntimeError("липсва YOUTUBE_API_KEY в `.env`")
+
+    say = progress or (lambda message: None)
+    report = ChannelReport()
+    start = pd.Timestamp(since, tz="UTC")
+    end = pd.Timestamp(until, tz="UTC") + pd.Timedelta(days=1)
+    found: dict[str, pd.Timestamp] = {}
+
+    with requests.Session() as session:
+        uploads = resolve_channel(session, handle, key, report)
+        say(f"канал: {report.channel_title} ({report.channel_id})")
+
+        token, изчерпан = None, False
+        while not изчерпан:
+            payload = _get(
+                session,
+                PLAYLIST_URL,
+                {"part": "contentDetails", "playlistId": uploads,
+                 "maxResults": PAGE_SIZE, "pageToken": token, "key": key},
+                report,
+            )
+            items = payload.get("items") or []
+            report.seen += len(items)
+            for item in items:
+                details = item.get("contentDetails", {})
+                stamp = pd.to_datetime(
+                    details.get("videoPublishedAt"), utc=True, errors="coerce"
+                )
+                if pd.isna(stamp) or not (start <= stamp < end):
+                    continue
+                found[details["videoId"]] = stamp
+
+            последно = pd.to_datetime(
+                (items[-1].get("contentDetails", {}) if items else {}).get("videoPublishedAt"),
+                utc=True, errors="coerce",
+            )
+            if items and pd.notna(последно) and последно < start:
+                изчерпан = True
+            token = payload.get("nextPageToken")
+            if not token:
+                изчерпан = True
+            say(f"  прегледани {report.seen}, в периода {len(found)}")
+
+    report.in_period = len(found)
+    return found, report
+
+
+def compare_channel(
+    handle: str,
+    source_id: int | str,
+    *,
+    since: str,
+    until: str,
+    config: Config | None = None,
+) -> pd.DataFrame:
+    """Сверява какво API-то вижда срещу вече събрания `.ods`, без да го пипа."""
+    config = config or get_config()
+    found, report = enumerate_ids(handle, since=since, until=until, config=config)
+
+    path = config.paths.resolved("raw") / "youtube" / f"{source_id}.ods"
+    ours: set[str] = set()
+    if path.exists():
+        table = pd.read_excel(path, engine="odf", usecols=["url"])
+        ours = set(
+            table["url"].astype(str).str.extract(r"v=([A-Za-z0-9_-]{11})")[0].dropna()
+        )
+
+    theirs = set(found)
+    липсват, излишни = theirs - ours, ours - theirs
+    return pd.DataFrame([{
+        "медия": report.channel_title,
+        "източник": source_id,
+        "у нас": len(ours),
+        "в API": len(theirs),
+        "липсват у нас": len(липсват),
+        "у нас, но не в API": len(излишни),
+        "покритие": round(len(ours & theirs) / max(len(theirs), 1), 3),
+        "квота": report.quota_units,
+    }])
+
+
 def collect_channel(
     handle: str,
     source_id: int | str,
@@ -122,6 +222,7 @@ def collect_channel(
     until: str,
     config: Config | None = None,
     key: str | None = None,
+    merge: bool = True,
     progress=None,
 ) -> ChannelReport:
     """Изброява канала и записва `.ods` във вида, който поглъщането очаква."""
@@ -212,6 +313,23 @@ def collect_channel(
                 )
 
     frame = pd.DataFrame(rows, columns=["title", "date", "url", "source", "thumbnail"])
+
+    # Вече събраните записи, които API-то вече не връща, се ЗАПАЗВАТ. Те са
+    # изтрити или скрити след първоначалното събиране, но са били публикувани в
+    # периода: изхвърлянето им би оставило само оцелелите и би изкривило всяка
+    # мярка за това какво медиите са публикували.
+    target = config.paths.resolved("raw") / "youtube" / f"{source_id}.ods"
+    if merge and target.exists():
+        старо = pd.read_excel(target, engine="odf")
+        нови = set(frame["url"])
+        само_старо = старо[~старо["url"].astype(str).isin(нови)]
+        if not само_старо.empty:
+            report.warnings.append(
+                f"запазени {len(само_старо)} записа, които API-то вече не връща "
+                "(изтрити или скрити след първото събиране)"
+            )
+            frame = pd.concat([frame, само_старо], ignore_index=True)
+
     frame = frame.drop_duplicates(subset="url").sort_values("date").reset_index(drop=True)
     report.in_period = len(frame)
 
@@ -225,7 +343,6 @@ def collect_channel(
                 f"{start:%Y-%m} — каналът може да е по-млад от корпуса"
             )
 
-    target = config.paths.resolved("raw") / "youtube" / f"{source_id}.ods"
     target.parent.mkdir(parents=True, exist_ok=True)
     frame.to_excel(target, engine="odf", index=False)
     report.output = target
