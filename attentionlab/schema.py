@@ -24,6 +24,15 @@ TIME_COLUMNS = ["published_at"]
 CONTENT_COLUMNS = ["title", "text", "url", "image_path", "duration_s", "content_format"]
 ENGAGEMENT_COLUMNS = ["views", "likes", "comments", "shares", "reactions"]
 
+#: Разбивка на реакциите по вид — само Facebook я предоставя. Тя е причината
+#: Content Library да е нещо повече от още един източник: позволява
+#: негативността да се измери **от страната на публиката**, а не само от текста.
+#: Без нея веригата „негативен текст → гневен отклик → внимание“ не може да се
+#: разложи на пряк и косвен ефект.
+REACTION_COLUMNS = [
+    "fb_like", "fb_love", "fb_haha", "fb_wow", "fb_sad", "fb_angry", "fb_care",
+]
+
 #: Възраст на публикацията към момента на измерване на метриките, в дни.
 #: Не е метрика за ангажираност, а задължителният контрол към нея: гледанията
 #: са моментна снимка и се натрупват с времето.
@@ -34,6 +43,7 @@ CANONICAL_COLUMNS = (
     + TIME_COLUMNS
     + CONTENT_COLUMNS
     + ENGAGEMENT_COLUMNS
+    + REACTION_COLUMNS
     + MEASUREMENT_COLUMNS
 )
 
@@ -47,7 +57,7 @@ PRIMARY_ENGAGEMENT: dict[str, str] = {
     "youtube": "views",
 }
 
-_NUMERIC_COLUMNS = ENGAGEMENT_COLUMNS + MEASUREMENT_COLUMNS + ["duration_s"]
+_NUMERIC_COLUMNS = ENGAGEMENT_COLUMNS + REACTION_COLUMNS + MEASUREMENT_COLUMNS + ["duration_s"]
 _STRING_COLUMNS = [
     "item_id",
     "platform",

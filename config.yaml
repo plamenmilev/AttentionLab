@@ -73,6 +73,15 @@ datasets:
       # да се изчисти и Facebook остава само за анализ на предлагането.
       age_days: "age_days"
       content_format: "content_type"
+      # Разбивката по вид реакция е единственото място в целия корпус, където
+      # негативността се мери от страната на публиката.
+      fb_like: "fb_like"
+      fb_love: "fb_love"
+      fb_haha: "fb_haha"
+      fb_wow: "fb_wow"
+      fb_sad: "fb_sad"
+      fb_angry: "fb_angry"
+      fb_care: "fb_care"
     timestamp:
       kind: "iso"
       timezone: "Europe/Sofia"

@@ -42,6 +42,7 @@ from .e03_ablation import AblationExperiment
 from .e04_cognitive_load import CognitiveLoadExperiment
 from .e05_affect_curiosity import AffectCuriosityExperiment
 from .e06_fixed_effects import FixedEffectsExperiment
+from .e08_mediation import MediationExperiment
 
 #: Експериментите от пътната карта на дисертацията (A1, A2, B1, B2, C1, C2).
 ROADMAP: tuple[type[Experiment], ...] = (
@@ -72,6 +73,7 @@ ENGAGEMENT_BASED: tuple[type[Experiment], ...] = (
     CognitiveLoadExperiment,
     AffectCuriosityExperiment,
     FixedEffectsExperiment,
+    MediationExperiment,
 )
 
 _REGISTRY: tuple[type[Experiment], ...] = ROADMAP + SUPPLY_SIDE + ENGAGEMENT_BASED
