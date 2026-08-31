@@ -33,9 +33,22 @@ class AffectCuriosityExperiment(Experiment):
     )
     modalities = ("текст",)
     construct = "афект и любопитство"
+    platform_scope = "обединен"
     requires = ("метрики за ангажираност",)
 
     params = (
+        Param(
+            "platform",
+            "Платформа",
+            "select",
+            default="всички",
+            options=["всички", "web", "facebook", "youtube"],
+            help=(
+                "Обединеният режим смесва платформи, за които е известно, че дават "
+                "противоположни резултати (валентност, асиметрия на негативността). "
+                "За чисто твърдение пусни по отделна платформа."
+            ),
+        ),
         Param(
             "target",
             "Целева променлива",
@@ -68,6 +81,12 @@ class AffectCuriosityExperiment(Experiment):
 
         options = self.resolve_params(params)
         frame = data.frame
+
+        # Обединеният обхват е деклариран, но не е задължителен: филтърът дава
+        # чисто твърдение за една платформа, когато обединеното число е
+        # претеглена средна от противоположни ефекти.
+        if options.get("platform", "всички") != "всички":
+            frame = frame[frame["platform"] == options["platform"]]
         target_column = options["target"]
 
         # Константните признаци се изключват: корелацията с тях е неопределена и

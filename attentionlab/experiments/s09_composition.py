@@ -45,6 +45,7 @@ class CompositionExperiment(Experiment):
     )
     modalities = ("текст", "изображение")
     construct = "валидност на агрегата"
+    platform_scope = "кросплатформен"
 
     params = (
         Param(

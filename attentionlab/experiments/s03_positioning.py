@@ -29,6 +29,7 @@ class PositioningExperiment(Experiment):
     )
     modalities = ("текст", "изображение")
     construct = "стратегическо позициониране"
+    platform_scope = "една платформа"
 
     params = (
         Param(

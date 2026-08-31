@@ -38,6 +38,7 @@ class DivergenceExperiment(Experiment):
     )
     modalities = ("текст",)
     construct = "адаптация към платформата"
+    platform_scope = "кросплатформен"
     requires = ("embeddings",)
 
     params = (

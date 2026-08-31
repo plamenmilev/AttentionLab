@@ -32,6 +32,7 @@ class RhythmExperiment(Experiment):
     )
     modalities = ("метаданни",)
     construct = "конкуренция за ограничен ресурс"
+    platform_scope = "обединен"
 
     params = (
         Param(

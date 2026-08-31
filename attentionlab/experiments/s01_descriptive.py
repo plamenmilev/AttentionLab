@@ -27,8 +27,21 @@ class DescriptiveExperiment(Experiment):
     )
     modalities = ("текст", "изображение", "метаданни")
     construct = "—  (базова линия)"
+    platform_scope = "обединен"
 
     params = (
+        Param(
+            "platform",
+            "Платформа",
+            "select",
+            default="всички",
+            options=["всички", "web", "facebook", "youtube"],
+            help=(
+                "Обединеният режим смесва платформи, за които е известно, че дават "
+                "противоположни резултати (валентност, асиметрия на негативността). "
+                "За чисто твърдение пусни по отделна платформа."
+            ),
+        ),
         Param(
             "group_by",
             "Групиране",
@@ -58,6 +71,12 @@ class DescriptiveExperiment(Experiment):
     def run(self, data: AnalysisData, **params) -> ExperimentResult:
         options = self.resolve_params(params)
         frame = data.frame
+
+        # Обединеният обхват е деклариран, но не е задължителен: филтърът дава
+        # чисто твърдение за една платформа, когато обединеното число е
+        # претеглена средна от противоположни ефекти.
+        if options.get("platform", "всички") != "всички":
+            frame = frame[frame["platform"] == options["platform"]]
         if frame.empty or not data.feature_columns:
             return self._insufficient("няма заредени данни или признаци")
 

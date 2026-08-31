@@ -33,6 +33,7 @@ class MatchingExperiment(Experiment):
     )
     modalities = ("текст",)
     construct = "подготвителен"
+    platform_scope = "кросплатформен"
     requires = ("embeddings",)
 
     params = (

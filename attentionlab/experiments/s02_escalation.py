@@ -33,6 +33,7 @@ class EscalationExperiment(Experiment):
     )
     modalities = ("текст", "изображение")
     construct = "конкуренция за ограничен ресурс"
+    platform_scope = "една платформа"
 
     params = (
         Param(

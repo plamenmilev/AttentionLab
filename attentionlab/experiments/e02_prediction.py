@@ -26,6 +26,7 @@ class PredictionExperiment(Experiment):
     )
     modalities = ("текст", "изображение", "метаданни")
     construct = "привличане на внимание"
+    platform_scope = "обединен"
     requires = ("метрики за ангажираност",)
 
     params = (

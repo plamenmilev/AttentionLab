@@ -33,6 +33,7 @@ class ModalityInformativenessExperiment(Experiment):
     )
     modalities = ("текст", "изображение", "метаданни")
     construct = "методологичен"
+    platform_scope = "една платформа"
 
     params = (
         Param(

@@ -46,9 +46,21 @@ class FixedEffectsExperiment(Experiment):
     )
     modalities = ("текст", "изображение", "метаданни")
     construct = "иконометрична оценка"
+    platform_scope = "обединен"
     requires = ("метрики за ангажираност",)
 
     params = (
+        Param(
+            "platform",
+            "Платформа",
+            "select",
+            default="всички",
+            options=["всички", "web", "facebook", "youtube"],
+            help=(
+                "Обединеният режим смесва Facebook и YouTube, за които `t_valence` "
+                "излиза с противоположен знак. За чисто твърдение пусни по платформа."
+            ),
+        ),
         Param(
             "control_format",
             "Контрол за формата на публикацията",
@@ -107,6 +119,9 @@ class FixedEffectsExperiment(Experiment):
     def run(self, data: AnalysisData, **params) -> ExperimentResult:
         options = self.resolve_params(params)
         frame = data.frame
+
+        if options.get("platform", "всички") != "всички":
+            frame = frame[frame["platform"] == options["platform"]]
         target = options["target"]
 
         if target not in frame.columns or frame[target].notna().sum() < 500:
@@ -119,7 +134,9 @@ class FixedEffectsExperiment(Experiment):
         if not features:
             return self._insufficient("няма признаци за оценка")
 
-        допълнителни = [c for c in ("content_format",) if c in frame.columns]
+        # `platform` се влачи само за разбивката по платформи — не участва в
+        # регресията, но без нея проверката за разминаване на знаците е невъзможна.
+        допълнителни = [c for c in ("content_format", "platform") if c in frame.columns]
         work = frame[
             [target, "outlet_name", "published_at"] + features + допълнителни
         ].dropna(subset=[target])
@@ -153,19 +170,17 @@ class FixedEffectsExperiment(Experiment):
         # Фиктивните променливи се влачат през същото центриране като всичко
         # останало, но не се докладват: те не отговарят на въпроса на
         # експеримента, а само пазят отговора от замърсяване.
-        формат_колони: list[str] = []
-        if options["control_format"] and "content_format" in work.columns:
-            формати = work["content_format"].astype(str).fillna("няма")
-            if формати.nunique() > 1:
-                фиктивни = pd.get_dummies(формати, prefix="фмт", dtype=float)
-                # Първата категория отпада — иначе сборът им е константа и
-                # проектирането се проваля от точна колинеарност.
-                фиктивни = фиктивни.iloc[:, 1:]
-                for колона in фиктивни.columns:
-                    work[колона] = фиктивни[колона].to_numpy()
-                формат_колони = list(фиктивни.columns)
-
-        features = features + формат_колони
+        # Признаците за формат идват от конвейера (`FORMAT_FEATURES`) и вече са
+        # в `features`. Тук се само ОТБЕЛЯЗВАТ като контроли: остават в модела,
+        # но не се докладват и не се броят за устойчивост.
+        #
+        # Първоначално ги строях наново тук от `content_format` — резултатът
+        # беше два комплекта фиктивни за едно и също, точно колинеарни помежду
+        # си. Проличаваше само по това, че водещият коефициент стана формат.
+        формат_колони = [c for c in features if c.startswith("f_format_")]
+        if not options["control_format"]:
+            features = [c for c in features if not c.startswith("f_format_")]
+            формат_колони = []
 
         # Признаците се стандартизират, за да са коефициентите съпоставими
         # помежду си: иначе „брой знаци“ и „дял главни букви“ са в различни мащаби.
@@ -223,7 +238,7 @@ class FixedEffectsExperiment(Experiment):
         # Иначе се конкурират за местата и изтласкват истински признаци: при
         # първото пускане „фмт_photos“ и „фмт_videos“ влязоха в петнайсетте, а
         # „публикацията е снимка“ не е решение за когнитивно кодиране.
-        е_контрол_ред = strictest.index.astype(str).str.startswith("фмт_")
+        е_контрол_ред = strictest.index.astype(str).str.startswith("f_format_")
         за_подбор = strictest[~е_контрол_ред]
         order = за_подбор["коефициент"].abs().sort_values(ascending=False).index
         chosen = list(order[: options["top_features"]])
@@ -333,6 +348,32 @@ class FixedEffectsExperiment(Experiment):
 
         if notes_формат:
             notes.append(notes_формат)
+
+        # Разбивка по платформи за най-силния коефициент. Не се разчита на това
+        # някой да се сети да я поиска: `t_valence` вече излезе с противоположен
+        # знак на двете платформи и това беше записано като любопитство, вместо
+        # като дисквалификация на обединеното число.
+        if options.get("platform", "всички") == "всички" and not stable.empty:
+            водещ = stable.iloc[0]["признак"]
+
+            def наклон(част):
+                y = част[target].astype(float)
+                x = част[водещ].astype(float)
+                маска = y.notna() & x.notna()
+                if маска.sum() < 200 or x[маска].std() < 1e-9:
+                    return None
+                центриран = x[маска] - x[маска].mean()
+                return float(
+                    np.dot(центриран, y[маска] - y[маска].mean())
+                    / max(np.dot(центриран, центриран), 1e-12)
+                )
+
+            разбивка, предупреждения = self.разбивка_по_платформи(
+                work, наклон, име=f"β · {водещ}"
+            )
+            if not разбивка.empty:
+                tables[f"Водещият признак по платформи ({водещ})"] = разбивка
+            notes.extend(предупреждения)
 
         return self._result(
             summary=summary,

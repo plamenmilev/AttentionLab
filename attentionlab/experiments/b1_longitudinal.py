@@ -45,6 +45,7 @@ class LongitudinalExperiment(Experiment):
     )
     modalities = ("текст",)
     construct = "усложняване на рамките"
+    platform_scope = "една платформа"
 
     params = (
         Param(

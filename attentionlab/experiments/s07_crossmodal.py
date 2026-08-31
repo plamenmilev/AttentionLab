@@ -98,6 +98,7 @@ class CrossModalExperiment(Experiment):
     )
     modalities = ("текст", "изображение")
     construct = "изненада и примамка"
+    platform_scope = "една платформа"
     requires = ("images", "clip")
 
     params = (

@@ -37,6 +37,7 @@ class CrossPlatformExperiment(Experiment):
     )
     modalities = ("текст",)
     construct = "адаптация към пазара на внимание"
+    platform_scope = "кросплатформен"
     requires = ("embeddings",)
 
     params = (

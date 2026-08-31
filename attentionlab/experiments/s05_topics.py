@@ -34,6 +34,7 @@ class TopicDynamicsExperiment(Experiment):
     )
     modalities = ("текст",)
     construct = "хабитуация и стадност"
+    platform_scope = "една платформа"
     requires = ("embeddings",)
 
     params = (

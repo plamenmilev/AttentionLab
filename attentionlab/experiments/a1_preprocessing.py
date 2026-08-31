@@ -43,6 +43,7 @@ class PreprocessingExperiment(Experiment):
     )
     modalities = ("текст",)
     construct = "подготвителен"
+    platform_scope = "една платформа"
 
     params = (
         Param(

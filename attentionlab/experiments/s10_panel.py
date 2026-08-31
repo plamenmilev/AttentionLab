@@ -44,6 +44,7 @@ class SupplyPanelExperiment(Experiment):
     )
     modalities = ("текст",)
     construct = "иконометрична оценка на тренда"
+    platform_scope = "една платформа"
 
     params = (
         Param(

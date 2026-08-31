@@ -80,6 +80,7 @@ class MediationExperiment(Experiment):
     )
     modalities = ("текст",)
     construct = "механизъм на вниманието"
+    platform_scope = "една платформа"
     requires = ("метрики за ангажираност",)
 
     params = (

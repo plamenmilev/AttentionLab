@@ -47,6 +47,7 @@ class CognitiveCapitalExperiment(Experiment):
     )
     modalities = ("текст", "изображение")
     construct = "оптимизационен"
+    platform_scope = "кросплатформен"
     requires = ("dissonance_pairs", "метрики за ангажираност")
 
     params = (

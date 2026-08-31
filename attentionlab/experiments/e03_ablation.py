@@ -26,6 +26,7 @@ class AblationExperiment(Experiment):
     )
     modalities = ("текст", "изображение", "метаданни")
     construct = "—  (методологичен)"
+    platform_scope = "обединен"
     requires = ("метрики за ангажираност",)
 
     params = (

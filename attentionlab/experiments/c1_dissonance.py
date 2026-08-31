@@ -41,6 +41,7 @@ class DissonanceExperiment(Experiment):
     )
     modalities = ("текст", "изображение")
     construct = "семантичен дисонанс"
+    platform_scope = "кросплатформен"
     requires = ("matched_pairs", "clip")
 
     params = (
