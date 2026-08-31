@@ -123,7 +123,44 @@ class AffectCuriosityExperiment(Experiment):
         }
 
         # --- 2. Асиметрия на негативността -----------------------------
+        допълнителни: list[str] = []
         negativity = _negativity_asymmetry(work, target_column, seed)
+
+        # Разбивката по платформи е задължителна, не украса: обединената
+        # стойност е претеглена средна от два ПРОТИВОПОЛОЖНИ ефекта и не
+        # описва нито едната платформа. Facebook има седем пъти повече
+        # отрицателни заглавия, тъй че диктува знака на общото число.
+        по_платформи = []
+        for платформа, част in work.groupby("platform", dropna=False):
+            отделно = _negativity_asymmetry(част, target_column, seed)
+            if отделно is None:
+                continue
+            ред = отделно["table"].iloc[-1]
+            по_платформи.append({
+                "платформа": платформа,
+                "отрицателни": int(отделно["table"].iloc[0]["n"]),
+                "положителни": int(отделно["table"].iloc[2]["n"]),
+                "средно отрицателни": отделно["table"].iloc[0]["средно"],
+                "средно положителни": отделно["table"].iloc[2]["средно"],
+                "Cliff's δ": ред.get("Cliff's δ"),
+                "p": ред.get("p"),
+            })
+        if len(по_платформи) > 1:
+            разбивка = pd.DataFrame(по_платформи)
+            tables["Асиметрия по платформи"] = разбивка
+            делта = разбивка["Cliff's δ"].dropna()
+            if len({np.sign(x) for x in делта}) > 1:
+                части = [
+                    "{} δ = {:+.3f}".format(ред["платформа"], ред["Cliff's δ"])
+                    for _, ред in разбивка.iterrows()
+                    if pd.notna(ред["Cliff's δ"])
+                ]
+                допълнителни.append(
+                    "⚠ Асиметрията на негативността е с **различен знак по "
+                    "платформи**: " + "; ".join(части) + ". Обединената стойност е "
+                    "претеглена средна от противоположни ефекти и не описва нито "
+                    "едната платформа — цитира се по платформи, не общо."
+                )
         if negativity is not None:
             tables["Асиметрия на негативността"] = negativity["table"]
             figures["Валентност и внимание"] = negativity["figure"]
@@ -209,7 +246,7 @@ class AffectCuriosityExperiment(Experiment):
             metrics=metrics,
             tables=tables,
             figures=figures,
-            notes=list(data.notes),
+            notes=list(data.notes) + допълнителни,
             params=options,
         )
 
