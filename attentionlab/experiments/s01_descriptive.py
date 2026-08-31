@@ -27,7 +27,7 @@ class DescriptiveExperiment(Experiment):
     )
     modalities = ("текст", "изображение", "метаданни")
     construct = "—  (базова линия)"
-    platform_scope = "обединен"
+    platform_scope = "платформата е вътре"
 
     params = (
         Param(

@@ -24,7 +24,11 @@ def export_result(
     """Записва всичко от един експеримент и връща папката с резултатите."""
     config = config or get_config()
     suffix = f"_{datetime.now(timezone.utc):%Y%m%d-%H%M%S}" if stamp else ""
-    folder = config.paths.resolved("tables") / f"{result.experiment_id}{suffix}"
+    # Обединеното пускане запазва простото име, за да не се чупи нищо, което
+    # търси `E3_*`; разрезите получават наставка и се различават.
+    вариант = getattr(result, "variant", "") or ""
+    белег = f"·{вариант}" if вариант and вариант != "всички" else ""
+    folder = config.paths.resolved("tables") / f"{result.experiment_id}{белег}{suffix}"
     folder.mkdir(parents=True, exist_ok=True)
 
     manifest = {
