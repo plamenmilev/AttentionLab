@@ -50,6 +50,17 @@ class FixedEffectsExperiment(Experiment):
 
     params = (
         Param(
+            "control_format",
+            "Контрол за формата на публикацията",
+            "bool",
+            default=True,
+            help=(
+                "Снимка, връзка и видео имат различна механика на ангажираност, а "
+                "съставът им се различава крайно между медиите. Без този контрол "
+                "текстовите коефициенти поемат част от разликата между форматите."
+            ),
+        ),
+        Param(
             "target",
             "Целева променлива",
             "select",
@@ -108,7 +119,10 @@ class FixedEffectsExperiment(Experiment):
         if not features:
             return self._insufficient("няма признаци за оценка")
 
-        work = frame[[target, "outlet_name", "published_at"] + features].dropna(subset=[target])
+        допълнителни = [c for c in ("content_format",) if c in frame.columns]
+        work = frame[
+            [target, "outlet_name", "published_at"] + features + допълнителни
+        ].dropna(subset=[target])
         work = work.copy()
         work["оператор"] = work["outlet_name"].astype(str)
         work["месец"] = (
@@ -128,6 +142,30 @@ class FixedEffectsExperiment(Experiment):
                 f"остават само {len(work)} наблюдения от "
                 f"{work['оператор'].nunique()} оператора"
             )
+
+        # Форматът на публикацията влиза като контрол, не като признак за
+        # тълкуване. Причината е измерена: медианният дял от показванията е
+        # 0.62% при връзките и 0.96% при снимките, а съставът се различава
+        # крайно между медиите — Труд е 67% снимки, bTV е 96% връзки. Без него
+        # коефициентите на текстовите признаци поемат част от разликата между
+        # форматите и се четат като редакционен стил.
+        #
+        # Фиктивните променливи се влачат през същото центриране като всичко
+        # останало, но не се докладват: те не отговарят на въпроса на
+        # експеримента, а само пазят отговора от замърсяване.
+        формат_колони: list[str] = []
+        if options["control_format"] and "content_format" in work.columns:
+            формати = work["content_format"].astype(str).fillna("няма")
+            if формати.nunique() > 1:
+                фиктивни = pd.get_dummies(формати, prefix="фмт", dtype=float)
+                # Първата категория отпада — иначе сборът им е константа и
+                # проектирането се проваля от точна колинеарност.
+                фиктивни = фиктивни.iloc[:, 1:]
+                for колона in фиктивни.columns:
+                    work[колона] = фиктивни[колона].to_numpy()
+                формат_колони = list(фиктивни.columns)
+
+        features = features + формат_колони
 
         # Признаците се стандартизират, за да са коефициентите съпоставими
         # помежду си: иначе „брой знаци“ и „дял главни букви“ са в различни мащаби.
@@ -180,8 +218,16 @@ class FixedEffectsExperiment(Experiment):
             )
 
         strictest = estimates["+ оператор×месец"]
-        order = strictest["коефициент"].abs().sort_values(ascending=False).index
+
+        # Контролите за формата се изваждат ПРЕДИ подбора на най-силните.
+        # Иначе се конкурират за местата и изтласкват истински признаци: при
+        # първото пускане „фмт_photos“ и „фмт_videos“ влязоха в петнайсетте, а
+        # „публикацията е снимка“ не е решение за когнитивно кодиране.
+        е_контрол_ред = strictest.index.astype(str).str.startswith("фмт_")
+        за_подбор = strictest[~е_контрол_ред]
+        order = за_подбор["коефициент"].abs().sort_values(ascending=False).index
         chosen = list(order[: options["top_features"]])
+        контроли_оценки = strictest[е_контрол_ред]
 
         ladder = pd.DataFrame({"признак": chosen})
         for label, table in estimates.items():
@@ -194,17 +240,37 @@ class FixedEffectsExperiment(Experiment):
         ladder["промяна спрямо обединената"] = (last - first).round(4)
         ladder["сменя знак"] = (np.sign(first) != np.sign(last)) & (last.abs() > 1e-6)
 
-        stable = ladder[
-            (~ladder["сменя знак"])
-            & (ladder["промяна спрямо обединената"].abs() < ladder["β · обединена"].abs() * 0.5)
+        за_тълкуване = ladder
+        контроли_таблица = контроли_оценки
+
+        stable = за_тълкуване[
+            (~за_тълкуване["сменя знак"])
+            & (
+                за_тълкуване["промяна спрямо обединената"].abs()
+                < за_тълкуване["β · обединена"].abs() * 0.5
+            )
         ]
 
         tables = {
-            "Стълбица от спецификации": ladder.round(4),
+            "Стълбица от спецификации": за_тълкуване.round(4),
             "Качество на спецификациите": pd.DataFrame(fit_rows),
             "Пълни оценки (най-строга спецификация)": strictest.reset_index().round(4),
             "Колинеарност": _collinearity_report(matrix, dropped),
         }
+        if not контроли_таблица.empty:
+            tables["Контроли за формата (не се тълкуват)"] = (
+                контроли_таблица.reset_index().round(4)
+            )
+        if формат_колони:
+            notes_формат = (
+                f"Форматът влиза като контрол чрез {len(формат_колони)} фиктивни "
+                "променливи (снимка, връзка, видео, албум…). Те не се докладват като "
+                "коефициенти: „публикацията е снимка“ не е решение за когнитивно "
+                "кодиране. Задачата им е коефициентите на текстовите признаци да не "
+                "поемат разликата между форматите и да се четат като редакционен стил."
+            )
+        else:
+            notes_формат = None
 
         figures = {
             "Коефициенти при най-строгия контрол": viz.horizontal_bar(
@@ -261,9 +327,12 @@ class FixedEffectsExperiment(Experiment):
             f"При погълнати оператор×месец ({fit_rows[-1]['погълнати ефекти']} клетки, "
             f"{fit_rows[-1]['наблюдения']:,} наблюдения) вътрешният R² е "
             f"{fit_rows[-1]['R² (в рамките)']:.4f}; "
-            f"{len(stable)} от {len(ladder)} коефициента остават устойчиви през "
+            f"{len(stable)} от {len(за_тълкуване)} коефициента остават устойчиви през "
             "трите спецификации."
         ).replace(",", " ")
+
+        if notes_формат:
+            notes.append(notes_формат)
 
         return self._result(
             summary=summary,
@@ -273,7 +342,8 @@ class FixedEffectsExperiment(Experiment):
                 "оператори (клъстери)": float(outlets),
                 "R² в рамките": float(fit_rows[-1]["R² (в рамките)"]),
                 "устойчиви коефициенти": float(len(stable)),
-                "сменящи знак": float(int(ladder["сменя знак"].sum())),
+                "сменящи знак": float(int(за_тълкуване["сменя знак"].sum())),
+                "контроли за формата": float(len(формат_колони)),
             },
             tables=tables,
             figures=figures,

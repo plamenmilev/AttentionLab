@@ -23,8 +23,22 @@ from .stats import log1p_transform
 
 PROCESSED_NAME = "analysis_frame"
 
+#: Форматът на публикацията като признаци. Той е издателско решение, различно
+#: от кодирането на текста: снимка, връзка, видео и албум имат различна механика
+#: на ангажираност (медианен дял от показванията 0.62% при връзките, 0.96% при
+#: снимките), а съставът се различава крайно между медиите.
+#:
+#: ⚠ Полето съществува само за Facebook. При обединен модел върху две платформи
+#: тези признаци са нула за YouTube, тъй че моделът може да разпознае платформата
+#: по тях. Същото важи и за `duration_s` и визуалните признаци, които са само за
+#: YouTube — това е свойство на обединения модел, не на групата.
+FORMAT_FEATURES: list[str] = [
+    "f_format_links", "f_format_photos", "f_format_videos", "f_format_albums",
+]
+
 # Групите се ползват както за аблация по конструкт, така и за групиране в UI.
 FEATURE_GROUPS: dict[str, list[str]] = {
+    "формат · публикация": FORMAT_FEATURES,
     **{f"текст · {k}": v for k, v in TEXT_FEATURE_GROUPS.items()},
     **{f"време · {k}": v for k, v in TEMPORAL_FEATURE_GROUPS.items()},
     **{f"образ · {k}": v for k, v in IMAGE_FEATURE_GROUPS.items()},
@@ -35,6 +49,7 @@ MODALITY_GROUPS: dict[str, list[str]] = {
     "текст": [f for group in TEXT_FEATURE_GROUPS.values() for f in group],
     "изображение": ALL_IMAGE_FEATURES,
     "метаданни/време": [f for group in TEMPORAL_FEATURE_GROUPS.values() for f in group],
+    "формат": FORMAT_FEATURES,
 }
 
 ALL_FEATURES: list[str] = [f for group in FEATURE_GROUPS.values() for f in group]
@@ -205,6 +220,14 @@ def build_analysis_frame(
     say = progress or (lambda _message: None)
 
     say("текстови признаци…")
+    # Форматът е категория в данните; тук става числови признаци, за да влиза в
+    # аблацията наравно с останалите групи.
+    if "content_format" in frame.columns:
+        формат = frame["content_format"].astype(str).str.lower()
+        for колона in FORMAT_FEATURES:
+            вид = колона.removeprefix("f_format_")
+            frame[колона] = (формат == вид).astype(float)
+
     text_features = extract_text_features(frame)
     say("времеви признаци…")
     temporal_features = extract_temporal_features(
