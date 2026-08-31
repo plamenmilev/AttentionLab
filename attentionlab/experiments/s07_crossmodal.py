@@ -105,14 +105,16 @@ class CrossModalExperiment(Experiment):
             "max_items",
             "Таван на изображенията",
             "int",
-            default=65000,
+            default=200000,
             minimum=200,
-            maximum=65000,
+            maximum=500000,
             step=200,
             help=(
                 "CLIP на CPU обработва около 23 изображения в секунда, тоест целият "
-                "корпус миниатюри отнема под час. Извадка тук е излишна и оставяше "
-                "покритие от 4.6% като записано ограничение."
+                "корпус миниатюри отнема под час. Таванът е нарочно над обема: щом "
+                "корпусът порасне, той не бива да реже мълчаливо. Веднъж вече го "
+                "направи — при 65 000 и корпус от 88 494 покритието падна от 99% на "
+                "73%, без това да личи никъде освен в едно число."
             ),
         ),
         Param(
@@ -144,7 +146,10 @@ class CrossModalExperiment(Experiment):
             )
 
         seed = self.config.project.random_seed
+        общо_налични = len(candidates)
+
         if len(candidates) > options["max_items"]:
+
             candidates = candidates.sample(int(options["max_items"]), random_state=seed)
         candidates = candidates.sort_values("published_at").copy()
 
@@ -307,6 +312,13 @@ class CrossModalExperiment(Experiment):
 
         coverage = len(usable) / len(frame[frame["platform"] == "youtube"]) if (frame["platform"] == "youtube").any() else float("nan")
         notes = list(data.notes)
+        if общо_налични > options["max_items"]:
+            notes.append(
+                f"⚠ Таванът отряза: обработени {options['max_items']:,} от "
+                f"{общо_налични:,} налични изображения ("
+                f"{options['max_items'] / общо_налични:.0%} покритие). Числата са "
+                "върху случайна част, не върху всичко — вдигни тавана за пълно покритие."
+            )
         if shrunk:
             notes.append(
                 "Връзката с "
