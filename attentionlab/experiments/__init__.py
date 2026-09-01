@@ -5,7 +5,7 @@
 * **A1, A2, B1, B2, C1, C2** — експериментите от първоначалния план на изследването.
 * **S1–S10** — за **предлагането** на внимание: работят и без метрики за
   ангажираност, върху заглавия, метаданни и thumbnail-и.
-* **E1–E5** — за **полученото** внимание. Изискват метрики (гледания, реакции,
+* **E1–E7** — за **полученото** внимание. Изискват метрики (гледания, реакции,
   коментари) и се отказват с обяснение, докато такива липсват.
 
 Добавянето на нов експеримент изисква нов клас и един ред в `_REGISTRY`.
@@ -43,6 +43,7 @@ from .e04_cognitive_load import CognitiveLoadExperiment
 from .e05_affect_curiosity import AffectCuriosityExperiment
 from .e06_fixed_effects import FixedEffectsExperiment
 from .e08_mediation import MediationExperiment
+from .e09_returns import VolumeReturnsExperiment
 
 #: Експериментите от първоначалния план на изследването (A1, A2, B1, B2, C1, C2).
 ROADMAP: tuple[type[Experiment], ...] = (
@@ -74,6 +75,7 @@ ENGAGEMENT_BASED: tuple[type[Experiment], ...] = (
     AffectCuriosityExperiment,
     FixedEffectsExperiment,
     MediationExperiment,
+    VolumeReturnsExperiment,
 )
 
 _REGISTRY: tuple[type[Experiment], ...] = ROADMAP + SUPPLY_SIDE + ENGAGEMENT_BASED
