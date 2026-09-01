@@ -13,13 +13,13 @@ Facebook страници и YouTube канали — и ги свежда до 
 ## Бързо начало
 
 ```bash
-W:\Projects\Claude\AttentionLab\setup.cmd
+setup.cmd
 ```
 
 След това:
 
 ```bash
-W:\Projects\Claude\AttentionLab\run.cmd
+run.cmd
 ```
 
 Отваря се уеб интерфейсът. На страница **Данни** натисни „Обработи суровите
