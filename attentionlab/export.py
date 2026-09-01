@@ -33,6 +33,10 @@ def export_result(
 
     manifest = {
         "експеримент": result.experiment_id,
+        # Без това поле всички разрези на един експеримент имат еднакъв ключ и
+        # се презаписват мълчаливо. Веднъж вече стана: и петте E-експеримента в
+        # експорта бяха разрезът „youtube“, защото „·“ сортира след „_“.
+        "вариант": getattr(result, "variant", "") or "",
         "заглавие": result.title,
         "изпълнен": datetime.now(timezone.utc).isoformat(),
         "обобщение": result.summary,

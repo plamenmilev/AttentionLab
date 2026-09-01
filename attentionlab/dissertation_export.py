@@ -129,12 +129,22 @@ def collect_latest(config: Config | None = None) -> dict[str, RunArtifacts]:
             continue
 
         experiment_id = manifest.get("експеримент") or folder.name.split("_")[0]
-        current = found.get(experiment_id)
+
+        # Разрезите са отделни записи, не състезатели за едно място. Ключът
+        # включва варианта; иначе по-новото по име печели, а имената се
+        # подреждат по знак („·“ след „_“), не по смисъл — и обединеното
+        # пускане губи винаги.
+        вариант = manifest.get("вариант") or ""
+        if not вариант and "·" in folder.name.split("_")[0]:
+            вариант = folder.name.split("_")[0].split("·", 1)[1]
+        ключ = f"{experiment_id} · {вариант}" if вариант and вариант != "всички" else experiment_id
+
+        current = found.get(ключ)
         # Папките носят времеви печат в името — по-новата побеждава.
         if current is None or folder.name > current.tables_dir.name:
             figures_dir = figures_root / folder.name
-            found[experiment_id] = RunArtifacts(
-                experiment_id=experiment_id,
+            found[ключ] = RunArtifacts(
+                experiment_id=ключ,
                 tables_dir=folder,
                 manifest=manifest,
                 figures_dir=figures_dir if figures_dir.exists() else None,
@@ -236,6 +246,12 @@ def _ordered_ids() -> list[tuple[str, str, object]]:
     преизчисли — средата на Meta не позволява данните да напуснат — затова се
     представят с лек заместител, който носи само заглавието и въпроса.
     """
+    # Разрезите по платформа се вмъкват веднага след родителя си. Без това те
+    # изобщо не влизат в консолидираната папка — а при петте обединени
+    # експеримента именно те носят защитимото твърдение: обединеното число е
+    # под двете поотделно при E1, E3 и E5, а при E4 е с противоположен знак.
+    налични = set(collect_latest().keys())
+
     order: list[tuple[str, str, object]] = []
     for group_key, classes in (
         ("roadmap", ROADMAP),
@@ -244,6 +260,8 @@ def _ordered_ids() -> list[tuple[str, str, object]]:
     ):
         for cls in classes:
             order.append((group_key, cls.id, cls))
+            for ключ in sorted(k for k in налични if k.startswith(f"{cls.id} · ")):
+                order.append((group_key, ключ, cls))
 
     for stub in _external_stubs():
         order.append(("external", stub.id, stub))
