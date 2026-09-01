@@ -234,16 +234,20 @@ def _fit_specifications(x: np.ndarray, y: np.ndarray) -> tuple[dict, dict, pd.Da
         [
             {
                 "спецификация": "линейна",
-                "R²": round(linear["r2"], 4),
-                "β₁": round(linear["beta1"], 4),
+                # Шест знака, не четири: при 546 322 наблюдения самите величини
+                # са от порядъка 10⁻⁵ и закръглянето до четвъртия знак ги
+                # превръщаше в нули — таблицата казваше „0.0“ там, където
+                # разказът цитира 0.000018.
+                "R²": round(linear["r2"], 6),
+                "β₁": round(linear["beta1"], 6),
                 "β₂": "—",
                 "AIC": round(float(fit_linear.aic), 1),
             },
             {
                 "спецификация": "квадратична",
-                "R²": round(quadratic["r2"], 4),
-                "β₁": round(quadratic["beta1"], 4),
-                "β₂": round(quadratic["beta2"], 4),
+                "R²": round(quadratic["r2"], 6),
+                "β₁": round(quadratic["beta1"], 6),
+                "β₂": round(quadratic["beta2"], 6),
                 "AIC": round(float(fit_quad.aic), 1),
             },
         ]
