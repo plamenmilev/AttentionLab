@@ -43,7 +43,7 @@ if raw_counts:
 col_ingest, col_demo, col_reload = st.columns(3)
 
 with col_ingest:
-    if st.button("Обработи .ods → parquet", use_container_width=True, type="primary"):
+    if st.button("Обработи суровите данни → parquet", use_container_width=True, type="primary"):
         status = st.status("Четене на суровите файлове…", expanded=True)
         try:
             reports = ingest_all(config, progress=status.write)
