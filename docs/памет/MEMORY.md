@@ -1,5 +1,5 @@
 - [Дисертация: икономика на вниманието](dissertation-attention-economy.md) — темата, датасетите и проектът AttentionLab; NewsStats е нещо друго.
-- [AttentionLab: локална среда](attentionlab-local-setup.md) — venv, pandas 3, защо E6/E8 мълчат без sentence-transformers.
+- [AttentionLab: локална среда](attentionlab-local-setup.md) — venv, pandas 3, кои експерименти мълчат без sentence-transformers.
 - [Facebook през Meta Content Library](facebook-content-library.md) — двата пътя на получаване, 13 медии, дневни прозорци.
 - [Батерията без извадки](attentionlab-final-run.md) — 4.03 млн. наблюдения, кои тавани отпаднаха, изследователската година.
 - [Находки за възвръщаемостта](attention-returns-findings.md) — конверсията оцелява, асиметрията на негативността изчезна при 13 медии.

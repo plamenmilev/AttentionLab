@@ -14,7 +14,7 @@ metadata:
 `isinstance(dtype, pd.DatetimeTZDtype)` и векторизирани алтернативи.
 
 `sentence-transformers` + `torch` са нарочно извън `requirements.txt` (~2 GB) —
-стоят в `requirements-embeddings.txt`. Без тях E6 и E8 се отказват с обяснение.
+стоят в `requirements-embeddings.txt`. Без тях A2, B2, C1, S4, S5 и S7 се отказват с обяснение (C1 и S7 искат и CLIP).
 
 **Три стъпки бяха тесни места при корпус от милиони редове (всички вече оправени):**
 
