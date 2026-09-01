@@ -79,7 +79,22 @@ def check(config: Config | None = None, document: Path | None = None) -> Roadmap
     described = {match.group(1): match.group(2) for match in HEADING.finditer(text)}
     modified = datetime.fromtimestamp(document.stat().st_mtime, tz=timezone.utc)
 
-    runs = collect_latest(config)
+    # Разрезите по платформа („E3 · facebook“) са пускания на един и същ
+    # експеримент, не отделни експерименти: те се описват ВЪТРЕ в раздела на
+    # родителя си, а не със свой. Без това свиване проверката ги обявява за
+    # липсващи в документа и десет фалшиви тревоги заглушават истинските.
+    #
+    # Датата обаче се взима от най-новото пускане между родителя и разрезите:
+    # ако разрез е пуснат след последната промяна на документа, разделът е
+    # изостанал, дори обединеното пускане да е старо.
+    свити: dict[str, object] = {}
+    for ключ, run in collect_latest(config).items():
+        родител = ключ.split(" · ")[0]
+        предишен = свити.get(родител)
+        if предишен is None or _executed(run) > _executed(предишен):
+            свити[родител] = run
+    runs = свити
+
     report = RoadmapReport(document=document, modified=modified)
 
     for experiment_id in sorted(set(described) | set(runs), key=_order):
