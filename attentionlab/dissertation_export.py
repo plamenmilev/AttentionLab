@@ -235,6 +235,13 @@ def export(config: Config | None = None) -> ExportReport:
     )
     (root / "ограничения.md").write_text("\n".join(note_lines), encoding="utf-8")
 
+    # Обобщаващата таблица за платформената хетерогенност се сглобява от вече
+    # събраните пускания. Тук, а не на ръка в текста: иначе твърдението, че
+    # ефектите се различават по платформи, няма файл, към който да препраща.
+    from .heterogeneity import write as _хетерогенност
+
+    _хетерогенност(config)
+
     _build_document(root / "Резултати.docx", runs, order, config)
     return report
 
