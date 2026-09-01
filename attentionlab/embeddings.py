@@ -225,6 +225,15 @@ class CrossModalEmbedder:
         self.text_model_name = self.config.embeddings.clip_text_model
         self._image_model = None
         self._text_model = None
+        # Без кеш C1 и S7 прекодират по 48 000 заглавия и 88 000 миниатюри при
+        # всяко пускане — по три четвърти час на CPU. Затова използват същия
+        # SQLite файл като текстовите вложения; ключът носи името на модела, тъй
+        # че двата енкодера не се смесват.
+        self._cache = (
+            EmbeddingCache(self.config.paths.resolved("cache") / "embeddings.sqlite")
+            if self.config.embeddings.cache
+            else None
+        )
 
     def _load(self, name: str):
         try:
@@ -241,22 +250,50 @@ class CrossModalEmbedder:
         return SentenceTransformer(name, device="cpu")
 
     def encode_text(self, texts: Sequence[str]) -> np.ndarray:
-        if self._text_model is None:
-            self._text_model = self._load(self.text_model_name)
-        return normalize_rows(
-            np.asarray(
-                self._text_model.encode(list(texts), convert_to_numpy=True), dtype=np.float32
-            )
-        )
+        items = list(texts)
+        if not items:
+            return np.zeros((0, 512), dtype=np.float32)
 
-    def encode_images(self, paths: Sequence[str | None], root: Path | None = None) -> np.ndarray:
-        """Кодира изображения; редовете без файл получават вектор от NaN."""
+        keys = [_cache_key(text, self.text_model_name) for text in items]
+        cached = self._cache.get_many(keys) if self._cache else {}
+        липсващи = [i for i, key in enumerate(keys) if key not in cached]
+
+        if липсващи:
+            if self._text_model is None:
+                self._text_model = self._load(self.text_model_name)
+            свежи = normalize_rows(
+                np.asarray(
+                    self._text_model.encode(
+                        [items[i] for i in липсващи], convert_to_numpy=True
+                    ),
+                    dtype=np.float32,
+                )
+            )
+            нови = {keys[i]: свежи[ред] for ред, i in enumerate(липсващи)}
+            cached.update(нови)
+            if self._cache:
+                self._cache.put_many(нови, self.text_model_name)
+
+        return np.vstack([cached[key] for key in keys]).astype(np.float32)
+
+    def encode_images(
+        self,
+        paths: Sequence[str | None],
+        root: Path | None = None,
+        *,
+        batch_size: int = 256,
+    ) -> np.ndarray:
+        """Кодира изображения; редовете без файл получават вектор от NaN.
+
+        Кодира се на порции и с кеш. Преди това всички файлове се отваряха
+        наведнъж — при 48 000 миниатюри това е близо 9 GB и процесът беше
+        убиван, когато нещо друго вървеше едновременно.
+        """
         from PIL import Image
 
-        if self._image_model is None:
-            self._image_model = self._load(self.image_model_name)
-        model = self._image_model
-        images, positions = [], []
+        решени: dict[int, np.ndarray] = {}
+        ключове: dict[int, str] = {}
+        файлове: dict[int, Path] = {}
         for i, value in enumerate(paths):
             if not isinstance(value, str) or not value.strip():
                 continue
@@ -265,22 +302,53 @@ class CrossModalEmbedder:
                 path = root / path
             if not path.exists():
                 continue
-            try:
-                images.append(Image.open(path).convert("RGB"))
-                positions.append(i)
-            except Exception:
+            файлове[i] = path
+            # Размерът влиза в ключа: ако миниатюрата бъде свалена наново и
+            # се различава, кешът не бива да върне стария вектор.
+            ключове[i] = _cache_key(
+                f"{path.as_posix()}|{path.stat().st_size}", self.image_model_name
+            )
+
+        if self._cache and ключове:
+            намерени = self._cache.get_many(list(ключове.values()))
+            for i, key in ключове.items():
+                if key in намерени:
+                    решени[i] = намерени[key]
+
+        липсващи = [i for i in файлове if i not in решени]
+        измерение = next((v.shape[0] for v in решени.values()), 512)
+
+        for начало in range(0, len(липсващи), batch_size):
+            порция = липсващи[начало : начало + batch_size]
+            изображения, позиции = [], []
+            for i in порция:
+                try:
+                    изображения.append(Image.open(файлове[i]).convert("RGB"))
+                    позиции.append(i)
+                except Exception:
+                    continue
+            if not изображения:
                 continue
+            if self._image_model is None:
+                self._image_model = self._load(self.image_model_name)
+            вектори = normalize_rows(
+                np.asarray(
+                    self._image_model.encode(изображения, convert_to_numpy=True),
+                    dtype=np.float32,
+                )
+            )
+            измерение = вектори.shape[1]
+            нови = {ключове[i]: вектори[ред] for ред, i in enumerate(позиции)}
+            for ред, i in enumerate(позиции):
+                решени[i] = вектори[ред]
+            if self._cache:
+                self._cache.put_many(нови, self.image_model_name)
+            for изображение in изображения:
+                изображение.close()
 
-        if not images:
-            return np.full((len(paths), 512), np.nan, dtype=np.float32)
-
-        encoded = normalize_rows(
-            np.asarray(model.encode(images, convert_to_numpy=True), dtype=np.float32)
-        )
-        result = np.full((len(paths), encoded.shape[1]), np.nan, dtype=np.float32)
-        result[positions] = encoded
-        for image in images:
-            image.close()
+        result = np.full((len(paths), измерение), np.nan, dtype=np.float32)
+        for i, вектор in решени.items():
+            result[i] = вектор
         return result
 
 
