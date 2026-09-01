@@ -2,7 +2,7 @@
 
 Три групи:
 
-* **A1, A2, B1, B2, C1, C2** — експериментите от пътната карта на дисертацията.
+* **A1, A2, B1, B2, C1, C2** — експериментите от първоначалния план на изследването.
 * **S1–S10** — за **предлагането** на внимание: работят и без метрики за
   ангажираност, върху заглавия, метаданни и thumbnail-и.
 * **E1–E5** — за **полученото** внимание. Изискват метрики (гледания, реакции,
@@ -16,7 +16,7 @@ from __future__ import annotations
 from ..config import Config
 from .base import Experiment, ExperimentResult, Param
 
-# --- по пътната карта на дисертацията ---------------------------------
+# --- по първоначалния план на изследването -----------------------------
 from .a1_preprocessing import PreprocessingExperiment
 from .a2_matching import MatchingExperiment
 from .b1_longitudinal import LongitudinalExperiment
@@ -44,7 +44,7 @@ from .e05_affect_curiosity import AffectCuriosityExperiment
 from .e06_fixed_effects import FixedEffectsExperiment
 from .e08_mediation import MediationExperiment
 
-#: Експериментите от пътната карта на дисертацията (A1, A2, B1, B2, C1, C2).
+#: Експериментите от първоначалния план на изследването (A1, A2, B1, B2, C1, C2).
 ROADMAP: tuple[type[Experiment], ...] = (
     PreprocessingExperiment,
     MatchingExperiment,
