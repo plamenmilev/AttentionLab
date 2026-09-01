@@ -124,6 +124,7 @@ class AblationExperiment(Experiment):
 
         for grouping_name, groups in groupings.items():
             only_rows, without_rows = [], []
+            покрития: dict[str, float] = {}
 
             for label, columns in groups.items():
                 only = evaluate(columns, f"само {label}")
@@ -131,10 +132,28 @@ class AblationExperiment(Experiment):
                     notes.append(f"групата „{label}“ няма налични признаци — пропусната")
                     continue
                 results.append(only)
+                # Покритието отличава „модалността не помага“ от „модалността я
+                # няма“. В обединеното пускане визуалните признаци съществуват
+                # само за YouTube: R² = 0.026 изглежда като слаб принос на
+                # образа, а е принос в YouTube, разреден през целия корпус.
+                present = [c for c in columns if c in data.feature_columns]
+                # Само върху редовете, които влизат в модела: целта е празна за
+                # уеб, а той е шест седми от таблицата. Иначе покритието мери
+                # дела на уеб, не наличността на модалността.
+                в_модела = frame.loc[target.notna(), present] if present else None
+                покритие = (
+                    float(в_модела.notna().any(axis=1).mean()) if present else 0.0
+                )
+                # Хваща само липсата от вид „няма стойност“. Признаците за
+                # формат са нули за целия YouTube, не празни, тъй че покритието
+                # им излиза 100% — тяхната платформена специфика се вижда в
+                # разреза по платформи, не тук.
+                покрития[label] = покритие
                 only_rows.append(
                     {
                         grouping_name: label,
                         "признаци": only.n_features,
+                        "покритие": f"{покритие:.1%}",
                         "R² (само тази група)": round(only.r2, 4),
                         "95% ДИ": f"[{only.r2_ci.ci_low:.3f}; {only.r2_ci.ci_high:.3f}]",
                     }
@@ -151,6 +170,16 @@ class AblationExperiment(Experiment):
                                 "уникален принос ΔR²": round(full.r2 - without.r2, 4),
                             }
                         )
+
+            непълни = [f"{име} ({дял:.0%})" for име, дял in покрития.items() if дял < 0.5]
+            if непълни:
+                notes.append(
+                    "⚠ Групи, налични за под половината редове: "
+                    + ", ".join(непълни)
+                    + ". Техният R² е принос там, където признаците съществуват, "
+                    "разреден през целия разрез — не свойство на модалността. "
+                    "Сравнявай ги само вътре в платформата, в която са налични."
+                )
 
             table = pd.DataFrame(only_rows)
             if without_rows:
