@@ -17,9 +17,12 @@ config = page("Данни", "🗃")
 
 st.title("Данни")
 st.markdown(
-    "Суровите данни са `.ods` файлове в `data/raw/{web,facebook,youtube}/`, "
-    "по един на източник. Те се преобразуват веднъж в parquet, а съответствието "
-    "колона→поле се задава в `config.yaml`, раздел `datasets`."
+    "Уеб и YouTube идват като `.ods` файлове в `data/raw/{web,youtube}/`, по един "
+    "на източник. Facebook идва като изнесени от Meta Content Library таблици в "
+    "`data/raw/facebook/mcl/`, по една на страница; медията там се определя по "
+    "`surface.username`, не по името на файла. Всичко се преобразува веднъж в "
+    "parquet, а съответствието колона→поле се задава в `config.yaml`, раздел "
+    "`datasets`."
 )
 
 # --------------------------------------------------------------------------
@@ -28,15 +31,24 @@ st.markdown(
 st.subheader("Обработка на суровите файлове")
 
 raw_root = config.paths.resolved("raw")
-raw_counts = {
-    platform: len(list((raw_root / platform).glob("*.ods")))
-    for platform in ("web", "facebook", "youtube")
-    if (raw_root / platform).exists()
-}
+# Facebook се брои от папката с изнесените таблици, а не по `.ods`: старите
+# `.ods` файлове от собственото събиране още стоят на диска, но поглъщането ги
+# подминава, щом има Content Library експорти. Броене по тях показваше шест
+# файла, които не влизат никъде.
+raw_counts: dict[str, str] = {}
+for platform in ("web", "facebook", "youtube"):
+    folder = raw_root / platform
+    if not folder.exists():
+        continue
+    if platform == "facebook" and (folder / "mcl").exists():
+        брой = len(list((folder / "mcl").glob("*.csv")))
+        raw_counts[platform] = f"{брой} · Content Library (`.csv`)"
+    else:
+        raw_counts[platform] = f"{len(list(folder.glob('*.ods')))} · `.ods`"
 
 if raw_counts:
     st.caption(
-        "Намерени `.ods` файлове: "
+        "Намерени сурови файлове: "
         + " · ".join(f"**{p}**: {n}" for p, n in raw_counts.items())
     )
 

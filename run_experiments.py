@@ -17,61 +17,11 @@ from attentionlab.config import get_config
 from attentionlab.experiments import all_experiments, catalogue, get_experiment
 from attentionlab.export import export_result, summary_report
 from attentionlab.pipeline import build_analysis_frame, invalidate_cache
+from attentionlab.runner import пускания
 from attentionlab.synthetic import generate_all
 
 
 from attentionlab.console import writable_console as _writable_console
-
-
-def _пускания(experiments, data, overrides) -> list[tuple[object, str | None]]:
-    """Кои пускания се правят за всеки експеримент.
-
-    Експеримент с `platform_scope == "обединен"` се пуска **по платформи и
-    обединено**, а не само обединено. Причината е измерена, не предпазливост:
-    при E1 обединеният модел дава R² = 0.125, а поотделно 0.206 в YouTube и
-    0.133 във Facebook — обединеното е ПОД двете, защото моделът се учи на
-    правила, които на едната платформа важат в обратна посока. Същото
-    разминаване се появи при валентността, при асиметрията на негативността и
-    при товара на платформата.
-
-    Списък с изключения по име тук би остарял тихо при следващия добавен
-    експеримент. Затова решението идва от декларацията при самия експеримент:
-    „платформата е вътре“ (S1, S6) значи, че обединяването е предметът, не риск.
-
-    Изрично подаден `--param platform=…` изключва цикъла: щом човек е поискал
-    една платформа, той знае какво иска.
-    """
-    ако_поискана = overrides.get("platform")
-    налични = (
-        sorted(data.frame["platform"].dropna().unique())
-        if "platform" in data.frame.columns
-        else []
-    )
-    редове: list[tuple[object, str | None]] = []
-    for e in experiments:
-        има_параметър = any(p.name == "platform" for p in e.params)
-        if (
-            getattr(e, "platform_scope", "") != "обединен"
-            or not има_параметър
-            or ако_поискана
-            or len(налични) < 2
-        ):
-            редове.append((e, None))
-            continue
-        иска_метрики = any("ангажираност" in r for r in getattr(e, "requires", ()))
-        for платформа in налични:
-            част = data.frame[data.frame["platform"] == платформа]
-            # Под 500 наблюдения пускането е предизвестен отказ, а отказите
-            # раздуват списъка с провали и крият истинските.
-            if len(част) < 500:
-                continue
-            # Уеб няма метрики; пускане на E-експеримент там е сигурен отказ.
-            if иска_метрики and "y_age_adjusted" in част.columns:
-                if част["y_age_adjusted"].notna().sum() < 500:
-                    continue
-            редове.append((e, платформа))
-        редове.append((e, "всички"))
-    return редове
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -141,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
 
     results = []
     failures: list[str] = []
-    for experiment, платформа in _пускания(selected, data, overrides):
+    for experiment, платформа in пускания(selected, data, overrides):
         етикет = experiment.id if платформа is None else f"{experiment.id} · {платформа}"
         print(f"\n=== {етикет} — {experiment.title} ===")
         applicable = {

@@ -66,10 +66,28 @@ else:
         None,
     )
 
+    # Изборът на платформа не е удобство. Един и същи признак сменя знака си
+    # между Facebook и YouTube (валентност, негативност), тъй че обединената
+    # крива е претеглена средна от два противоположни ефекта и не описва нито
+    # едната платформа.
+    платформи = ["всички"]
+    if "platform" in data.frame.columns:
+        колона = data.frame["platform"]
+        ако_има = data.frame[target].notna() if target else data.frame[chosen].notna()
+        платформи += sorted(колона[ако_има].dropna().unique())
+    избрана = (
+        st.radio("Платформа", платформи, horizontal=True, key=f"платформа:{chosen}")
+        if len(платформи) > 2
+        else "всички"
+    )
+    подтаблица = (
+        data.frame if избрана == "всички" else data.frame[data.frame["platform"] == избрана]
+    )
+
     left, right = st.columns(2)
     with left:
         st.plotly_chart(
-            viz.distribution(data.frame[chosen], title=f"Разпределение · {chosen}"),
+            viz.distribution(подтаблица[chosen], title=f"Разпределение · {chosen}"),
             use_container_width=True,
         )
     with right:
@@ -82,11 +100,17 @@ else:
         else:
             st.plotly_chart(
                 viz.binned_means(
-                    data.frame, chosen, target, bins=10,
+                    подтаблица, chosen, target, bins=10,
                     title=f"Внимание по квантили на {chosen} · `{target}`",
                 ),
                 use_container_width=True,
             )
+            if избрана == "всички" and len(платформи) > 2:
+                st.caption(
+                    "Кривата обединява платформите. Преди да се цитира число от "
+                    "нея, виж я и по платформи: при част от признаците наклонът "
+                    "сменя знака си между Facebook и YouTube."
+                )
 
 with st.expander("Лексикони (за методологичното приложение)"):
     from attentionlab.features.lexicons import lexicon_table

@@ -9,6 +9,7 @@ from _bootstrap import page, require_data
 
 from attentionlab.experiments import all_experiments
 from attentionlab.export import export_result, summary_report, to_latex
+from attentionlab.runner import пускания
 
 config = page("Отчет", "📄")
 
@@ -26,9 +27,10 @@ experiments = all_experiments(config)
 
 st.info(
     "A2, B2, C1, S4, S5 и S7 кодират текст или изображения — първото им пускане "
-    "отнема минути (после резултатът се кешира и е моментален). E1–E5 изискват "
-    "метрики и затова работят върху YouTube; върху платформа без метрики се "
-    "отказват с обяснение.",
+    "отнема минути (после резултатът се кешира и е моментален). E1–E6 изискват "
+    "метрики и работят върху Facebook и YouTube; върху уеб се отказват с "
+    "обяснение. Експериментите, чийто резултат е **едно число за целия корпус**, "
+    "се пускат и по платформи — разрезът влиза в името на папката и в манифеста.",
     icon="⏱",
 )
 
@@ -40,16 +42,22 @@ selected = st.multiselect(
 
 if st.button("Изпълни избраните", type="primary"):
     chosen = [e for e in experiments if f"{e.id} — {e.title}" in selected]
+    # Същият план като при `run_experiments.py --all`: отчетът от приложението и
+    # командният ред не бива да произвеждат различни неща под едно име.
+    план = пускания(chosen, data)
     results = []
     progress = st.progress(0.0, text="Подготовка…")
 
-    for i, experiment in enumerate(chosen):
-        progress.progress(i / max(len(chosen), 1), text=f"{experiment.id} — {experiment.title}")
+    for i, (experiment, платформа) in enumerate(план):
+        етикет = experiment.id if платформа is None else f"{experiment.id} · {платформа}"
+        progress.progress(i / max(len(план), 1), text=f"{етикет} — {experiment.title}")
         try:
-            result = experiment.run(data)
+            result = experiment.run(data, **({} if платформа is None else {"platform": платформа}))
         except Exception as exc:
-            st.warning(f"{experiment.id} се провали: {exc}")
+            st.warning(f"{етикет} се провали: {exc}")
             continue
+        if платформа is not None:
+            result.variant = платформа
         results.append(result)
         if result.tables or result.figures:
             export_result(result, config)
@@ -73,7 +81,7 @@ st.subheader("Обобщение")
 overview = pd.DataFrame(
     [
         {
-            "№": r.experiment_id,
+            "№": r.experiment_id if not r.variant else f"{r.experiment_id} · {r.variant}",
             "експеримент": r.title,
             "обобщение": r.summary,
             "таблици": len(r.tables),
@@ -93,7 +101,9 @@ for result in results:
     for name, value in result.metrics.items():
         metrics_rows.append(
             {
-                "експеримент": result.experiment_id,
+                "експеримент": result.experiment_id
+                if not result.variant
+                else f"{result.experiment_id} · {result.variant}",
                 "метрика": name,
                 "стойност": round(value, 4) if isinstance(value, float) else value,
             }
@@ -115,7 +125,8 @@ st.subheader("LaTeX таблици")
 table_options: dict[str, tuple[str, pd.DataFrame]] = {}
 for result in results:
     for name, table in result.tables.items():
-        table_options[f"{result.experiment_id} · {name}"] = (result.experiment_id, table)
+        ключ = result.experiment_id + (f" · {result.variant}" if result.variant else "")
+        table_options[f"{ключ} · {name}"] = (result.experiment_id, table)
 
 if table_options:
     chosen_label = st.selectbox("Таблица", list(table_options))
@@ -134,7 +145,8 @@ st.subheader("Бележки и ограничения")
 
 for result in results:
     if result.notes:
-        st.markdown(f"**{result.experiment_id} — {result.title}**")
+        разрез = f" · {result.variant}" if result.variant else ""
+        st.markdown(f"**{result.experiment_id}{разрез} — {result.title}**")
         for note in result.notes:
             st.markdown(f"- {note}")
 

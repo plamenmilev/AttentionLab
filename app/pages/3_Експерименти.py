@@ -33,6 +33,17 @@ meta_right.caption(f"Конструкт: {experiment.construct}")
 if experiment.requires:
     st.caption("Изисква: " + ", ".join(f"`{r}`" for r in experiment.requires))
 
+st.caption(f"Обхват по платформи: **{experiment.platform_scope}**")
+if experiment.platform_scope == "обединен":
+    st.warning(
+        "Резултатът е **едно число за целия корпус**. Facebook и YouTube дават "
+        "противоположни коефициенти при валентността и при негативността, тъй че "
+        "обединената стойност е претеглена средна от два ефекта и не описва нито "
+        "едната платформа. Отчетът и `run_experiments.py` пускат и разбивка; тук "
+        "изборът е твой — задай параметъра `platform`, ако цитираш число.",
+        icon="⚖️",
+    )
+
 st.divider()
 
 # --------------------------------------------------------------------------
