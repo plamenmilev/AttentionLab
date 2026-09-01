@@ -145,6 +145,27 @@ class DescriptiveExperiment(Experiment):
         }
 
         notes: list[str] = list(data.notes)
+
+        # Кои конструкти НЕ минават критерия влиза в бележките, а не само в
+        # таблицата. Иначе прозата отвън свива деветте реда до „конструктите са
+        # разграничими“ — а три от тях не са, и точно те носят цитирани находки.
+        слаби = discriminant[discriminant["разграничим"] == False]  # noqa: E712
+        if not слаби.empty:
+            изброени = "; ".join(
+                f"{r['конструкт']} ({r['вътре в конструкта']:.3f} срещу "
+                f"{r['спрямо други']:.3f})"
+                for _, r in слаби.iterrows()
+            )
+            notes.append(
+                f"⚠ {len(слаби)} от {len(discriminant)} конструкта не минават "
+                f"критерия „вътрешната корелация да е с поне 0.1 над междугруповата“: "
+                f"{изброени}. Това не ги обезсилва като променливи, но ги прави "
+                "**сборове от различни сигнали**, а не скали с обща основа: "
+                "съставките им не вървят заедно. Твърдение за такъв индекс се "
+                "цитира заедно със състава му — иначе две медии с еднакъв сбор и "
+                "различни съставки изглеждат еднакви."
+            )
+
         redundant = _redundant_pairs(correlations, threshold=0.9)
         if not redundant.empty:
             tables["Силно припокриващи се признаци (|ρ| > 0.9)"] = redundant
@@ -235,6 +256,14 @@ def _discriminant_validity(features: pd.DataFrame) -> pd.DataFrame:
             float(np.nanmean(correlations.loc[inside, outside].to_numpy())) if outside else np.nan
         )
 
+        # Взаимно изключващи се фиктивни променливи (форматът: снимка ИЛИ
+        # връзка ИЛИ видео) корелират отрицателно помежду си по устройство —
+        # щом едната е 1, другите са 0. За тях критерият „вътрешната корелация
+        # да е по-висока“ е безсмислен и се отбелязва, вместо да се отчита провал.
+        блок = features[inside]
+        двоични = all(set(блок[c].dropna().unique()) <= {0.0, 1.0} for c in inside)
+        едно_от_многото = двоични and bool((блок.fillna(0).sum(axis=1) <= 1.0001).all())
+
         rows.append(
             {
                 "конструкт": name,
@@ -242,7 +271,9 @@ def _discriminant_validity(features: pd.DataFrame) -> pd.DataFrame:
                 "вътре в конструкта": round(within_mean, 3),
                 "спрямо други": round(between_mean, 3),
                 "разлика": round(within_mean - between_mean, 3),
-                "разграничим": within_mean > between_mean + 0.1,
+                "разграничим": "не се оценява"
+                if едно_от_многото
+                else bool(within_mean > between_mean + 0.1),
             }
         )
 
