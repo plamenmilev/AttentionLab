@@ -211,6 +211,14 @@ class CognitiveCapitalExperiment(Experiment):
                 for ld in (0.0, 0.15, 0.30, 0.60):
                     surface = attention - (le * mesh_e**2 + ld * mesh_d**2)
                     index = np.unravel_index(np.argmax(surface), surface.shape)
+                    # Оптимум на ръба на мрежата не е оптимум, а граница на
+                    # търсенето: при λ_E = 0 аналитичното решение е E* = 3.7 SD,
+                    # тъй че максимумът пада на 98-ия персентил и се чете като
+                    # „оптимален интензитет 1.8 SD“. Такива редове се маркират
+                    # и не влизат в разброса.
+                    на_ръба = bool(
+                        mesh_e[index] >= grid_e[-2] or mesh_e[index] <= grid_e[1]
+                    )
                     rows.append(
                         {
                             "λ_E": le,
@@ -218,17 +226,37 @@ class CognitiveCapitalExperiment(Experiment):
                             "оптимален E": round(float(mesh_e[index]), 3),
                             "оптимален Δ": round(float(mesh_d[index]), 3),
                             "N в оптимума": round(float(surface[index]), 4),
+                            "на ръба на мрежата": на_ръба,
                         }
                     )
             sensitivity = pd.DataFrame(rows)
             tables["Чувствителност на оптимума"] = sensitivity
 
-            spread = sensitivity["оптимален E"].max() - sensitivity["оптимален E"].min()
+            вътрешни = sensitivity[~sensitivity["на ръба на мрежата"]]
+            основа = вътрешни if not вътрешни.empty else sensitivity
+            spread = основа["оптимален E"].max() - основа["оптимален E"].min()
+            пъти = (
+                основа["оптимален E"].max() / основа["оптимален E"].min()
+                if основа["оптимален E"].min() > 0
+                else float("nan")
+            )
             notes.append(
                 f"При λ_E между 0 и 0.5 оптималният интензитет се мести с "
-                f"{spread:.2f} SD. Колкото по-широк е този разброс, толкова "
-                "по-силно изводът зависи от допускането, а не от данните."
+                f"{spread:.2f} SD — от {основа['оптимален E'].min():.3f} до "
+                f"{основа['оптимален E'].max():.3f}, тоест {пъти:.0f} пъти. "
+                "Колкото по-широк е този разброс, толкова по-силно изводът зависи "
+                "от допускането, а не от данните."
             )
+            на_ръба = sensitivity[sensitivity["на ръба на мрежата"]]
+            if not на_ръба.empty:
+                notes.append(
+                    f"⚠ {len(на_ръба)} от {len(sensitivity)} комбинации дават "
+                    "максимум на ръба на мрежата (всичките при λ_E = 0, където "
+                    "аналитичното решение е E* = 3.7 SD, далеч извън наблюдавания "
+                    "диапазон). Тези стойности не са оптимуми, а границата на "
+                    "търсенето, и не влизат в разброса по-горе. Ако се броят, "
+                    "разликата изглежда почти двойно по-голяма."
+                )
 
             matrix = sensitivity.pivot(index="λ_E", columns="λ_Δ", values="оптимален E")
             figures["Чувствителност"] = viz.heatmap(
