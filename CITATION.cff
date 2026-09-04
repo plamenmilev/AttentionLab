@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+title: AttentionLab
+message: >-
+  If you use this software, please cite it using the metadata from this file.
+type: software
+authors:
+  - given-names: Plamen
+    family-names: Milev
+    name-particle: Hristov
+    email: plamenmilev@gmail.com
+    affiliation: >-
+      University of National and World Economy, Department of Information
+      Technologies and Communications, Sofia, Bulgaria
+    orcid: 'https://orcid.org/0000-0002-4867-0586'
+repository-code: 'https://github.com/plamenmilev/AttentionLab'
+abstract: >-
+  Research software for multimodal analysis of the returns to cognitive
+  encoding in the digital attention economy. It collects publications from
+  news outlets across three platform environments (web, Facebook, YouTube),
+  reduces them to a single analytical schema, operationalises seven cognitive
+  constructs for Bulgarian, computes textual, visual and multimodal
+  representations, links the same message across environments, and executes
+  twenty-three named experiments. Each experiment is a separate module whose
+  experiment code is declared inside it, so that a figure cited in the
+  dissertation names an executable module. The corpus is not distributed; a
+  synthetic data generator with known planted effects allows the procedures
+  themselves to be verified without any data.
+keywords:
+  - attention economy
+  - multimodal analysis
+  - computational social science
+  - Bulgarian NLP
+  - cross-platform linking
+  - reproducible research
+license: MIT
+version: 0.1.0
+date-released: '2026-09-04'

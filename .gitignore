@@ -4,15 +4,15 @@ __pycache__/
 .venv/
 venv/
 
-data/raw/*
-!data/raw/.gitkeep
-data/interim/*
-!data/interim/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
-data/cache/*
-!data/cache/.gitkeep
-outputs/*
-!outputs/.gitkeep
+# Данните и резултатите не влизат в хранилището, но скелетът от папки — да.
+# Изброяването по име (data/raw, data/interim, …) покриваше само днешните
+# четири: нова подпапка утре щеше да е проследена. Шаблонът е рекурсивен, тъй
+# че важи и за подпапки, които още не съществуват.
+data/**
+!data/**/
+!data/**/.gitkeep
+outputs/**
+!outputs/**/
+!outputs/**/.gitkeep
 
 .streamlit/secrets.toml
