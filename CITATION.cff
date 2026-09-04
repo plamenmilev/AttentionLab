@@ -4,9 +4,8 @@ message: >-
   If you use this software, please cite it using the metadata from this file.
 type: software
 authors:
-  - given-names: Plamen
+  - given-names: Plamen Hristov
     family-names: Milev
-    name-particle: Hristov
     email: plamenmilev@gmail.com
     affiliation: >-
       University of National and World Economy, Department of Information
