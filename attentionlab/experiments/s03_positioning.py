@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from .. import viz
-from ..pipeline import AnalysisData, construct_scores
+from ..pipeline import AnalysisData, construct_scores, construct_scores_frame
 from ..stats import bootstrap_ci
 from .base import Experiment, ExperimentResult, Param
 
@@ -38,6 +38,18 @@ class PositioningExperiment(Experiment):
             "select",
             default="web",
             options=["web", "facebook", "youtube", "всички"],
+        ),
+        Param(
+            "reference",
+            "Спрямо какво се стандартизира",
+            "select",
+            default="разреза",
+            options=["разреза", "целия корпус"],
+            help=(
+                "Конструктните индекси са z-стойности и нулата им е нечие средно. "
+                "„Разреза“ значи средното на анализирания срез (по подразбиране), "
+                "„целия корпус“ — средното на всички платформи заедно."
+            ),
         ),
         Param(
             "unit",
@@ -66,13 +78,28 @@ class PositioningExperiment(Experiment):
 
         options = self.resolve_params(params)
         frame = data.frame
-        scores = construct_scores(data)
-        if scores.empty:
-            return self._insufficient("не може да се сглоби нито един конструктен индекс")
+
+        # Редът на двете стъпки е решение, не подробност. Стандартизацията
+        # преди филтрирането прави нулата зависима от състава на ЦЕЛИЯ корпус:
+        # при добавянето на Евроком във Facebook уеб профилите се разместиха с
+        # до 0.011 SD, без нищо в уеб да се е променило. Малко, но не и нула —
+        # а експериментът е обявен за „една платформа“ и числата му се цитират
+        # като профил на уеб. Затова по подразбиране референцията е разрезът.
+        ако_разрез = options["reference"] == "разреза"
+        if not ако_разрез:
+            scores = construct_scores(data)
 
         if options["platform"] != "всички":
             mask = (frame["platform"] == options["platform"]).to_numpy()
-            frame, scores = frame.loc[mask], scores.loc[mask]
+            frame = frame.loc[mask]
+            if not ако_разрез:
+                scores = scores.loc[mask]
+
+        if ако_разрез:
+            scores = construct_scores_frame(frame, data.feature_columns)
+
+        if scores.empty:
+            return self._insufficient("не може да се сглоби нито един конструктен индекс")
 
         key = (
             frame["outlet_name"].astype(str)
