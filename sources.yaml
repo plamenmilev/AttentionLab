@@ -295,7 +295,9 @@ outlets:
   # между организации, а идентификаторите на Content Library нямат нищо общо с
   # тези от Graph API.
   #
-  # Евроком (@EurocomNews, ~75 000 публикации) чака възстановяване на квотата.
+  # Евроком влезе на 04.09.2026 и допълва набора до четиринайсет — колкото са и
+  # медиите в уеб. През VRE сегментът ѝ още не е събран (чака квота), тъй че F1
+  # остава върху шестте страници от предишното изнасяне.
   - id: 200301
     platform: facebook
     outlet: "БНТ Новини"
@@ -399,4 +401,12 @@ outlets:
     type: "агенция"
     url: "https://www.facebook.com/BulgarianNewsAgency"
     username: "BulgarianNewsAgency"
+    coverage: "2023-07-01/2026-06-30"
+  - id: 200314
+    platform: facebook
+    outlet: "Евроком"
+    name: "Новините на Евроком - Истината говори"
+    type: "телевизия"
+    url: "https://www.facebook.com/EurocomNews"
+    username: "EurocomNews"
     coverage: "2023-07-01/2026-06-30"
