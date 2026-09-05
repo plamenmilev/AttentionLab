@@ -1,39 +1,64 @@
 # %% [markdown]
-# # Втора обиколка във VRE — БНТ, NOVA, БНР, DW
+# # Втора обиколка във VRE — DW, БНР, БНТ, NOVA
 #
-# Не е нов ноутбук: това са две **замени** в Клетка 2 и една **нова клетка**
-# след нея. Останалото в `AttentionLab_Facebook.ipynb` не се пипа.
+# Клетките тук са **цели** и се поставят на мястото на съответните в
+# `AttentionLab_Facebook.ipynb`, без ръчно редактиране:
 #
-# Защо тези четири: те са следващите по обем, които още ги няма през VRE, а
-# заедно излизат 82 223 публикации по нашия корпус — толкова се очаква да струва
-# извличането в записи, ако дневните прозорци работят както трябва.
+# * **Клетка А** заменя изцяло Клетка 2 („Извличане на данните“).
+# * **Клетка Б** е нова и се поставя веднага след нея.
 #
-# Подредбата е възходяща по обем нарочно. Първата приключила страница показва
-# колко струва един ден реално, преди квотата да е похарчена за по-голямата.
+# Останалите клетки на ноутбука не се пипат.
+#
+# Какво е сменено спрямо първата обиколка: четирите страници вместо шестте,
+# квотата, и `FETCH_ENABLED = True`. Дневният прозорец (`WINDOW_DAYS = 1`)
+# остава — той е причината тази обиколка да очаква пълно покритие.
 #
 #     DW                11 986
 #     БНР Новини        19 701
 #     БНТ Новини        24 066
 #     Новините на NOVA  26 470
 #     ----------------------------
-#     общо              82 223
+#     общо              82 223   ← толкова записа се очаква да струва
+#
+# Потвърдените потребителски имена от Content Library експортите са вписани в
+# `CONFIRMED_USERNAMES`: три пъти в този проект сме събирали грешния източник
+# заради прилика в имената, тъй че самоличността се сверява, а не се предполага.
 
 # %% [markdown]
-# ## Замяна 1 — в Клетка 2, на мястото на `PAGES` и `WEBSITES`
+# ## Клетка А — заменя изцяло Клетка 2
 #
-# Намери блока с шестте страници от първата обиколка и го замени с този.
-# Останалото в Клетка 2 не се пипа.
+# ⚠ Преди пускане: сверѝ `QUOTA_REMAINING` с това, което показва платформата.
+# `FETCH_ENABLED = True` значи, че клетката ще харчи квота.
 
 # %%
+# ============================================================================
+#  КЛЕТКА 2 — ИЗВЛИЧАНЕ НА ДАННИТЕ  ⚠ ХАРЧИ КВОТА, КОГАТО FETCH_ENABLED
+# ============================================================================
+#
+# Целта е една: да произведе DataFrame `posts` със следните колони.
+#
+#     page_name      str        име на страницата
+#     created_time   datetime   момент на публикуване (UTC)
+#     text           str        текст на публикацията
+#     reactions      float      общ брой реакции
+#     comments       float      брой коментари
+#     shares         float      брой споделяния
+#
+# Всичко след тази клетка работи върху тази таблица и не зависи от начина, по
+# който е получена.
 
-#: Втора обиколка: страниците, които първата не обхвана.
+#: Подредени по очакван обем, възходящо (по нашия корпус за същия период).
+#: Целта е първата приключила страница да дойде бързо: по нея се измерва
+#: колко от квотата струва едно извличане, преди да е похарчена за bTV.
 PAGES = {
-    "DW": "https://www.facebook.com/dw.bulgarian/",             # ~11 986
-    "БНР Новини": "https://www.facebook.com/bnradio/",          # ~19 701
-    "БНТ Новини": "https://www.facebook.com/novinite.bnt/",     # ~24 066
+    "DW": "https://www.facebook.com/dw.bulgarian/",                 # ~11 986
+    "БНР Новини": "https://www.facebook.com/bnradio/",              # ~19 701
+    "БНТ Новини": "https://www.facebook.com/novinite.bnt/",         # ~24 066
     "Новините на NOVA": "https://www.facebook.com/novinite.nova/",  # ~26 470
 }
 
+#: Официалните сайтове — най-силният филтър при търсене на страница.
+#: Показваните имена се повтарят между десетки страници; домейнът — не.
 WEBSITES = {
     "DW": "dw.com",
     "БНР Новини": "bnr.bg",
@@ -41,55 +66,906 @@ WEBSITES = {
     "Новините на NOVA": "nova.bg",
 }
 
-#: Потребителските имена са **известни отпреди** — идват от изнесените таблици
-#: на Content Library, където `surface.username` е единственото надеждно поле за
-#: самоличност. Записани са тук, за да се сравнят с това, което търсенето върне:
-#: три пъти в този проект сме събирали грешния източник заради прилика в имената.
-ОЧАКВАНИ_USERNAMES = {
-    "DW": "dw.bulgarian",
-    "БНР Новини": "bnradio",
-    "БНТ Новини": "novinite.bnt",
-    "Новините на NOVA": "novinite.nova",
+START_DATE = "2023-07-01"
+END_DATE = "2026-06-30"
+
+#: Съответствие „наше име на поле“ → „възможни имена в отговора“.
+#: Различните версии връщат различни имена; вземаме първото налично.
+FIELD_ALIASES = {
+    "created_time": ("creation_time", "created_time", "created_at", "timestamp"),
+    "text": ("text", "message", "post_text", "content"),
+    "reactions": ("reaction_count", "reactions", "total_reactions"),
+    "comments": ("comment_count", "comments", "comments_count"),
+    "shares": ("share_count", "shares", "shares_count", "reshare_count"),
+    # Пробата показа, че `statistics` носи разбивка по вид реакция и брой
+    # показвания. Записваме ги, защото се плащат заедно с останалото: повторно
+    # изтегляне заради пропуснато поле би струвало още веднъж цялата квота.
+    #
+    # Смисълът им е различен от сбора: „ядосан“ и „тъжен“ измерват емоционалния
+    # **отклик** на публиката, а не обема внимание. За хипотезата за
+    # негативността това е пряката мярка, а не заместител.
+    "views": ("views",),
+    # Кога е обновено измерването на показванията. Без него `views` е моментна
+    # снимка с неизвестна давност, а корекцията за възраст мълчаливо приема, че
+    # всички са мерени в един и същи момент.
+    "views_measured_at": ("views_date_last_refreshed",),
+    "likes": ("like_count",),
+    "love": ("love_count",),
+    "haha": ("haha_count",),
+    "wow": ("wow_count",),
+    "sad": ("sad_count",),
+    "angry": ("angry_count",),
+    "care": ("care_count",),
+    "lang": ("lang",),
+    "content_type": ("content_type",),
 }
 
+
+def pick(record: dict, aliases: tuple[str, ...]):
+    """Първата налична стойност измежду възможните имена на полето."""
+    for key in aliases:
+        if key in record and record[key] is not None:
+            return record[key]
+    # Част от версиите влагат метриките в отделен обект.
+    for container in ("statistics", "stats", "metrics", "insights"):
+        nested = record.get(container)
+        if isinstance(nested, dict):
+            for key in aliases:
+                if key in nested and nested[key] is not None:
+                    return nested[key]
+    return None
+
+
+def link_title(record: dict) -> str:
+    """Заглавието от прегледа на споделената връзка.
+
+    При публикация с гол линк потребителят вижда точно него — текст има, просто
+    не е написан от редакцията. Полето е вложен обект и `pick` не го достига.
+    """
+    attachment = record.get("link_attachment")
+    if not isinstance(attachment, dict):
+        return ""
+    for key in ("title", "name", "caption", "description"):
+        value = attachment.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def to_rows(records, page_name: str) -> list[dict]:
+    """Привежда отговора на API-то към нашата канонична таблица."""
+    rows = []
+    for record in records:
+        if not isinstance(record, dict):
+            record = dict(record)
+        row = {"page_name": page_name}
+        for column, aliases in FIELD_ALIASES.items():
+            row[column] = pick(record, aliases)
+        row["text"] = row.get("text") or ""
+        row["link_title"] = link_title(record)
+        rows.append(row)
+    return rows
+
+
+POST_PATH = FACEBOOK_POST_PATH or "/facebook/posts"
+PAGE_PATH = FACEBOOK_PAGE_PATH or "/facebook/pages"
+
+#: API-то изисква поне един от [q, link, post_ids, surface_ids]. За „всички
+#: публикации на дадена страница“ правилният е `surface_ids` — идентификаторът
+#: на страницата в Content Library. Него го нямаме, имаме URL-и, затова първо
+#: минаваме през endpoint-а за страници.
+WANTED_FIELDS = "id,creation_time,text,statistics,surface"
+
+
+def supported(path: str, params: dict) -> dict:
+    """Изчиства параметрите, които този път не приема.
+
+    Ако спецификацията не обявява нищо (среща се при някои версии), изпращаме
+    всичко: по-добре е API-то да отхвърли излишен параметър с ясно съобщение,
+    отколкото ние да премахнем задължителния и да получим „missing parameters“.
+    """
+    accepted = path_parameters(path)
+    if not accepted:
+        return params
+    return {k: v for k, v in params.items() if k in accepted}
+
+
+def as_records(response) -> list[dict]:
+    """Извлича списъка записи от HTTP отговора, каквато и да е обвивката."""
+    try:
+        payload = response.json()
+    except Exception:
+        return []
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict):
+        for key in ("data", "results", "records"):
+            if isinstance(payload.get(key), list):
+                return payload[key]
+        # Голяма заявка може да върне асинхронна задача вместо данни.
+        job_id = payload.get("job_id") or payload.get("id")
+        if job_id and "data" not in payload:
+            print(f"    отговорът изглежда като задача ({job_id}); ключове: {sorted(payload)}")
+    return []
+
+
+def call(path: str, params: dict, estimate: bool = False, retries: int = 2):
+    """GET със смислена диагностика вместо суров traceback.
+
+    502/503/504 идват от шлюза, не от заявката — при дълги серии страници се
+    появяват редовно и са преходни, затова се повтарят вместо да спрат всичко.
+    """
+    for attempt in range(retries + 1):
+        try:
+            return client.get(path=path, params=params, estimate=estimate)
+        except Exception as error:
+            message = str(error)
+            transient = any(code in message for code in ("502", "503", "504", "Timeout"))
+            if transient and attempt < retries:
+                time.sleep(2 * (attempt + 1))
+                continue
+            print(f"    ✗ {type(error).__name__}: {message[:200]}")
+            return None
+
+
+def collect(response, *, max_pages: int = 10_000) -> list[dict]:
+    """Всички страници на един резултат. Пълнотата се чете от `collect.complete`.
+
+    Прекъсването при грешка е нарочно: върнатото дотук е валидно. Но досега то
+    беше и **невидимо** за викащия — прозорецът се отбелязваше като приключен и
+    при частичен резултат, а следващо пускане го прескачаше завинаги. Затова
+    сега пълнотата се съобщава изрично.
+    """
+    collect.complete = True
+    if response is None:
+        collect.complete = False
+        return []
+    records = as_records(response)
+    pages = 1
+    while pages < max_pages:
+        try:
+            if not client.has_next_page(response):
+                break
+            response = client.query_next_page(response)
+        except Exception as error:
+            print(f"    ⚠ страницирането спря на страница {pages}: {type(error).__name__}")
+            collect.complete = False
+            break
+        records += as_records(response)
+        pages += 1
+    else:
+        collect.complete = False  # изчерпан таван на страници, не естествен край
+    return records
+
+
+collect.complete = True
+
+
+# --- 1. Намиране на surface_id по URL на страницата ------------------------
+print(f"страници: {PAGE_PATH}")
+print(f"  приема: {sorted(path_parameters(PAGE_PATH))}\n")
+
+page_accepts = path_parameters(PAGE_PATH)
+
+#: Потвърдени идентификатори — попълвай ги от изхода по-долу.
+#:
+#: Търсенето по име не е детерминирано: класирането зависи от индекса и всяко
+#: пускане може да върне друг ред. Веднъж проверен, идентификаторът превръща
+#: извличането в повторимо, а това е условие за защитим резултат.
+KNOWN_SURFACE_IDS: dict[str, str] = {
+    # Търсенето по име върна корпоративната страница „Българска национална
+    # телевизия. БНТ“ вместо новинарската @novinite.bnt — оттам и 7397 вместо
+    # ~17 000 публикации. `None` значи „знаем, че не го знаем“: страницата се
+    # пропуска и се показват кандидати, вместо да се тегли наслуки.
+    # „По света и у нас“ — новините на БНТ (bntnews.bg)
+    "БНТ Новини": "374424638886984",
+    # @btvnewslive се оказа канадска телевизия със същото име. Съвпадението в
+    # обема (64 855 срещу 67 030 в корпуса) изглеждаше като потвърждение, а
+    # беше случайност — затова проверката вече е по потребителско име, не по брой.
+    "bTV Новините": "363079729667721",  # bTV Новините, @btvnews, btvnovinite.bg
+    "24 Часа": "1541489453300928",
+    "Труд": "740018527933159",
+    "БТА": "3710149269238836",
+    # Намерена по заглавие + домейн; търсенето по предишното име („Нова
+    # телевизия“) връщаше 710523090728445 — съвсем друга страница.
+    "Новините на NOVA": "1575309353225978",
+}
+
+#: Търсенето по име връща хиляди кандидати. Обхождат се само първите няколко
+#: страници: правилната е сред най-релевантните или изобщо не е в резултата.
+LOOKUP_PAGES = 3
+LOOKUP_LIMIT = 50
+
+
+def surface_id_of(record: dict) -> str | None:
+    for key in ("id", "surface_id", "page_id"):
+        if isinstance(record.get(key), (str, int)):
+            return str(record[key])
+    return None
+
+
+def match_score(record: dict, username: str, name: str, website: str | None) -> int:
+    """Колко добре кандидатът съответства на търсената страница.
+
+    Точното потребителско име е единственият надежден признак — показваните
+    имена се повтарят между десетки страници (официални, фенски, регионални).
+    """
+    values = {str(record.get(k, "")).lower().rstrip("/").rsplit("/", 1)[-1]
+              for k in ("username", "page_url", "url", "website", "link")}
+    if username.lower() in values:
+        return 3
+
+    display = str(record.get("name", "")).strip().lower()
+    site = str(record.get("website", "")).lower()
+    domain = (website or "").lower()
+    # Домейнът плюс съвпадащо име е също толкова еднозначно, колкото
+    # потребителското име — официалната страница сочи към собствения си сайт.
+    if domain and domain in site and display == name.lower():
+        return 3
+    if display == name.lower() or display == username.lower():
+        return 2
+    if domain and domain in site:
+        return 2
+    if record.get("is_verified"):
+        return 1
+    return 0
+
+
+def find_surface(name: str, url: str) -> tuple[str, dict] | None:
+    """Търси страницата и връща най-добре съответстващия кандидат.
+
+    Опитите вървят от най-стеснения към най-широкия: домейн, после
+    верифицирана страница по име, и чак накрая свободно търсене.
+    """
+    username = url.rstrip("/").split("/")[-1]
+    website = WEBSITES.get(name)
+    name = name
+
+    queries: list[dict] = [{"q": username}]
+    if website:
+        queries.append({"website": website})
+        queries.append({"q": name, "website": website})
+    queries.append({"q": name, "is_verified": True})
+    queries.append({"q": name})
+
+    if page_accepts:
+        queries = [q for q in queries if set(q) <= page_accepts] or queries
+
+    best: tuple[int, str, dict] | None = None
+    for query in queries:
+        params = dict(query)
+        if "limit" in page_accepts:
+            params["limit"] = LOOKUP_LIMIT
+        response = call(PAGE_PATH, params)
+        # Само първите страници — не целият резултат от търсенето.
+        for record in collect(response, max_pages=LOOKUP_PAGES):
+            surface_id = surface_id_of(record)
+            if not surface_id:
+                continue
+            score = match_score(record, username, name, website)
+            if best is None or score > best[0]:
+                best = (score, surface_id, record)
+            if score == 3:  # точно съвпадение — няма смисъл да се търси повече
+                return surface_id, record
+        if best and best[0] >= 2:
+            break
+    return (best[1], best[2]) if best else None
+
+
+def show_candidates(name: str, url: str, top: int = 20) -> None:
+    """Отпечатва кандидатите, за да се избере правилната страница на ръка.
+
+    Автоматичният избор вече сгреши веднъж — затова при всяко несигурно
+    съвпадение решението се връща на човек, вместо да се допълва с още
+    евристики, които утре ще сгрешат другаде.
+    """
+    website = WEBSITES.get(name)
+    name = name
+    print(f"\n  кандидати за „{name}“:")
+
+    seen: set[str] = set()
+    shown = 0
+    for query in ([{"website": website}] if website else []) + [
+        {"q": name, "is_verified": True},
+        {"q": name},
+    ]:
+        params = {k: v for k, v in query.items() if not page_accepts or k in page_accepts}
+        if "limit" in page_accepts:
+            params["limit"] = LOOKUP_LIMIT
+        for record in collect(call(PAGE_PATH, params), max_pages=1):
+            surface_id = surface_id_of(record)
+            if not surface_id or surface_id in seen:
+                continue
+            seen.add(surface_id)
+            flag = "✓" if record.get("is_verified") else " "
+            print(
+                f"    {flag} {surface_id:>18}  {str(record.get('name', ''))[:34]:<34}"
+                f"  {str(record.get('website', ''))[:30]}"
+            )
+            shown += 1
+            if shown >= top:
+                return
+    if not shown:
+        print("    (нищо намерено — провери домейна в WEBSITES)")
+
+
+surfaces: dict[str, str] = {}
+unresolved: list[str] = []
+
+for name, url in PAGES.items():
+    if KNOWN_SURFACE_IDS.get(name):
+        surfaces[name] = KNOWN_SURFACE_IDS[name]
+        print(f"  · {name} → {surfaces[name]}  (потвърден)")
+        continue
+
+    if name in KNOWN_SURFACE_IDS:
+        # Изрично неизвестен: не гадаем, защото грешната страница струва
+        # квота и — по-лошо — влиза незабелязано в резултатите.
+        unresolved.append(name)
+        print(f"  ? {name}: изрично неизвестен идентификатор — пропуска се")
+        show_candidates(name, url)
+        continue
+
+    found = find_surface(name, url)
+    score = (
+        match_score(
+            found[1],
+            url.rstrip("/").split("/")[-1],
+            name,
+            WEBSITES.get(name),
+        )
+        if found
+        else -1
+    )
+
+    # Само еднозначно съвпадение влиза в данните автоматично. Всичко под това
+    # се показва като списък за ръчен избор — една грешна страница обезсмисля
+    # цялата колона за тази медия.
+    if found and score >= 3:
+        surfaces[name] = found[0]
+        print(f"  ✓ {name} → {found[0]}  ({found[1].get('name', '')})")
+    else:
+        unresolved.append(name)
+        print(f"  ? {name}: няма еднозначно съвпадение")
+        show_candidates(name, url)
+
+print(f"\nнамерени: {len(surfaces)} от {len(PAGES)}")
+if unresolved:
+    print(
+        f"Избери верните id за {', '.join(unresolved)} от списъците по-горе "
+        "и ги впиши в KNOWN_SURFACE_IDS, после пусни клетката пак."
+    )
+print("\nЗа повторимост — впиши това в KNOWN_SURFACE_IDS:")
+for name, surface_id in surfaces.items():
+    print(f'    "{name}": "{surface_id}",')
+
+# --- 2. Проба върху една страница ------------------------------------------
+print(f"\nпубликации: {POST_PATH}")
+print(f"  приема: {sorted(path_parameters(POST_PATH))}\n")
+
+if surfaces:
+    first_name = next(iter(surfaces))
+    probe_params = {
+        "surface_ids": surfaces[first_name],
+        "since": START_DATE,
+        "until": END_DATE,
+        "fields": WANTED_FIELDS,
+    }
+    # Махаме параметрите, които този път не обявява — но `surface_ids` остава
+    # винаги, защото без него заявката няма как да е валидна.
+    probe_params = supported(POST_PATH, probe_params) | {"surface_ids": surfaces[first_name]}
+    if "limit" in path_parameters(POST_PATH):
+        # Пробата служи само да покаже имената на полетата. Без изричен таван
+        # тя би изтеглила цял резултат — а квотата се харчи и за него.
+        probe_params["limit"] = 5
+
+    print(f"проба ({first_name}): {probe_params}")
+    probe_response = call(POST_PATH, probe_params)
+    probe_records = as_records(probe_response) if probe_response is not None else []
+
+    if probe_records:
+        record = probe_records[0]
+        print(f"  {len(probe_records)} записа")
+        print(f"  полета: {', '.join(sorted(record))}")
+        statistics = record.get("statistics")
+        if isinstance(statistics, dict):
+            print(f"  в statistics: {', '.join(sorted(statistics))}")
+    elif probe_response is not None:
+        print(f"  без записи: {probe_response.text[:300]}")
+
+    # --- 4. Пълно извличане ------------------------------------------------
+    #
+    # Един резултат се изчерпва на RESULT_CAP записа, независимо от периода.
+    #
+    # Отговорът **не е подреден по време**: една заявка за целия период връща
+    # записи, разпръснати из цялата му дължина. Затова е невъзможно да се върви
+    # по времева ос — няма граница, която да се мести смислено.
+    #
+    # Работи само разделяне на непресичащи се прозорци, достатъчно малки, че
+    # всеки да се побира под тавана. Тогава всеки запис се изтегля точно веднъж
+    # и разходът към квотата е равен на броя публикации.
+    RESULT_CAP = 1000
+
+    #: Размер на прозореца. **Един ден, не седем.**
+    #:
+    #: Седмичните прозорци губеха 5–10% от публикациите тихо. Диагностиката
+    #: (`диагностика_покритие.ipynb`) го показа върху три седмици на Труд:
+    #:
+    #:     седмица       интерфейс   седмична заявка   ден по ден
+    #:     2024-03-04        82            74             82
+    #:     2025-01-06       115           104            115
+    #:     2025-09-01       109           104            109
+    #:
+    #: Загубата е детерминирана — две еднакви заявки дават едно и също — и
+    #: изчезва при дневен прозорец. Числата 74 и 104 са далеч под `RESULT_CAP`,
+    #: тъй че разделянето при опиране в тавана никога не се задействаше:
+    #: прозорецът изглеждаше напълно обработен. Оттам идваха липсващите 15%.
+    WINDOW_DAYS = 1
+
+    #: Квотата се мери в **изтеглени записи** за подвижен седемдневен прозорец,
+    #: а не в заявки и не в уникални записи: един и същи запис, взет два пъти,
+    #: се брои два пъти. Затова кешът е важен — той пази вече платеното.
+    #:
+    #: Двете числа са нарочно разделени: първото е състояние на света, второто —
+    #: наше решение колко предпазливи да сме. Слети в едно, при следващо
+    #: обновяване се губи кое от двете е било променено и защо.
+    #: ⚠ При дневни прозорци извличането започва отначало: старият кеш е от
+    #: седмични и е непълен. Пълният корпус е около 230 000 записа (толкова
+    #: показва интерфейсът), тоест бюджетът трябва да ги побира. Вече платените
+    #: записи в кеша НЕ се теглят повторно само ако денят е бил обходен с
+    #: дневен прозорец — а такива още няма.
+    QUOTA_REMAINING = 120_000  # ⚠ сверѝ с платформата преди пускане
+    SAFETY_MARGIN = 15_000     # покрива грешка в оценката и повторни опити
+
+    #: Изключено = клетката работи само с кеша и не прави нито една заявка за
+    #: данни. Така повторното ѝ пускане — заради рестарт на ядрото, промяна в
+    #: следваща клетка или просто по навик — не може да похарчи квота.
+    #:
+    #: Включва се съзнателно, когато има какво да се тегли и квота за него.
+    FETCH_ENABLED = True
+
+    #: Когато бюджетът се изчерпи, извличането спира чисто и състоянието се
+    #: запазва: следващото пускане, след като прозорецът се придвижи, продължава
+    #: оттам, без да плаща повторно за нищо.
+    RECORD_BUDGET = QUOTA_REMAINING - SAFETY_MARGIN
+
+    post_accepts = path_parameters(POST_PATH)
+    request_count = 0
+    retrieved_count = 0  # всички върнати записи, включително повторните
+
+
+    class BudgetExhausted(Exception):
+        """Бюджетът свърши — спираме, вместо да превишим квотата."""
+
+
+    def post_params(surface_id: str, since: datetime, until: datetime) -> dict:
+        params = {
+            "surface_ids": surface_id,
+            "since": since.strftime("%Y-%m-%d"),
+            "until": until.strftime("%Y-%m-%d"),
+            "fields": WANTED_FIELDS,
+        }
+        if "limit" in post_accepts:
+            # По-големи страници = по-малко заявки = по-малко шансове за 502.
+            params["limit"] = 100
+        return supported(POST_PATH, params) | {"surface_ids": surface_id}
+
+
+    def record_time(record: dict) -> pd.Timestamp | None:
+        value = pick(record, FIELD_ALIASES["created_time"])
+        stamp = pd.to_datetime(value, utc=True, errors="coerce")
+        return None if pd.isna(stamp) else stamp
+
+
+    # Квотата към API-то е крайна и вече е наполовина изразходвана, затова
+    # изтегленото се записва веднага на диска, заедно с приключените прозорци.
+    # Прекъсване — независимо дали е грешка, изтекла сесия или ръчно спиране —
+    # тогава не струва нищо: следващото пускане продължава от следващия прозорец.
+    import json
+
+    CACHE_DIR = Path("cache_facebook")
+    CACHE_DIR.mkdir(exist_ok=True)
+
+    #: Вдига се, когато стратегията на обхождане се промени — тогава състоянието
+    #: „приключено“ от предишни пускания вече не значи същото. Изтеглените
+    #: записи (`.jsonl`) се пазят винаги; невалидно е само обхождането.
+    CACHE_VERSION = 4  # 4: дневни прозорци вместо седмични
+
+
+    def load_cache(surface_id: str) -> tuple[dict[str, dict], dict]:
+        data_path = CACHE_DIR / f"{surface_id}.jsonl"
+        state_path = CACHE_DIR / f"{surface_id}.state.json"
+
+        collected: dict[str, dict] = {}
+        if data_path.exists():
+            for line in data_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError:
+                    continue  # прекъснат ред от рязко спиране
+                key = str(record.get("id") or record.get("post_id") or "")
+                if key:
+                    collected[key] = record
+
+        state = {}
+        if state_path.exists():
+            try:
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                state = {}
+        return collected, state
+
+
+    def window_edges(since: datetime, until: datetime, days: int) -> list[tuple[datetime, datetime]]:
+        """Непресичащи се прозорци: краят на всеки е денят преди началото на следващия.
+
+        Границите `since`/`until` са включващи, затова застъпване от един ден би
+        означавало плащане за него два пъти.
+        """
+        edges: list[tuple[datetime, datetime]] = []
+        start = since
+        while start <= until:
+            stop = min(start + timedelta(days=days - 1), until)
+            edges.append((start, stop))
+            start = stop + timedelta(days=1)
+        return edges
+
+
+    def fetch_window(surface_id: str, since: datetime, until: datetime,
+                     collected: dict[str, dict], data_path: Path,
+                     depth: int = 0) -> tuple[int, bool]:
+        """Изтегля един прозорец. Връща (брой записи, стигна ли страницирането докрай).
+
+        Вторият елемент е същественият: досега частично изтеглен прозорец беше
+        неразличим от напълно изтеглен и се отбелязваше като приключен. Сега
+        `fetch_all` го маркира само при пълнота.
+        """
+        global request_count, retrieved_count
+
+        if not FETCH_ENABLED:
+            raise BudgetExhausted("тегленето е изключено (FETCH_ENABLED = False)")
+
+        if retrieved_count + RESULT_CAP > RECORD_BUDGET:
+            raise BudgetExhausted(
+                f"остават под {RESULT_CAP} записа от бюджета "
+                f"({retrieved_count:,} от {RECORD_BUDGET:,} изтеглени)"
+            )
+
+        batch = collect(call(POST_PATH, post_params(surface_id, since, until)))
+        complete = collect.complete
+        request_count += 1
+        retrieved_count += len(batch)
+
+        fresh: list[dict] = []
+        for record in batch:
+            key = str(record.get("id") or record.get("post_id") or "")
+            if key and key not in collected:
+                collected[key] = record
+                fresh.append(record)
+        if fresh:
+            with data_path.open("a", encoding="utf-8") as handle:
+                for record in fresh:
+                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+        if len(batch) >= RESULT_CAP and (until - since).days < 1:
+            # Ден не може да се разполови. Ако това се появи, таванът е под
+            # дневния обем на страницата и стратегията трябва да слезе до часове.
+            print(f"      ⚠ {since:%Y-%m-%d}: {len(batch)} записа опират тавана "
+                  "в еднодневен прозорец — възможна е загуба")
+        if len(batch) >= RESULT_CAP and (until - since).days >= 1 and depth < 8:
+            middle = since + (until - since) / 2
+            print(f"      {since:%Y-%m-%d}–{until:%Y-%m-%d}: таван, разделяне")
+            left = fetch_window(surface_id, since, middle, collected, data_path, depth + 1)
+            right = fetch_window(surface_id, middle + timedelta(days=1), until,
+                                 collected, data_path, depth + 1)
+            return left[0] + right[0], left[1] and right[1]
+        return len(batch), complete
+
+
+    def fetch_all(surface_id: str, since: datetime, until: datetime) -> dict[str, dict]:
+        """Всички публикации в интервала, чрез непресичащи се времеви прозорци.
+
+        Подредбата на отговора не е по време — една заявка за целия период
+        връща записи, разпръснати из цялата му дължина. Затова придвижване по
+        времева ос е невъзможно: няма граница, която да се мести смислено.
+        Единственото, което работи, е разделяне на интервала на парчета,
+        достатъчно малки, че всяко да се побира под тавана.
+
+        Прозорците не се застъпват, така че нито един запис не се плаща два
+        пъти, а приключените се помнят поименно и повторно пускане ги прескача.
+        """
+        data_path = CACHE_DIR / f"{surface_id}.jsonl"
+        state_path = CACHE_DIR / f"{surface_id}.state.json"
+
+        collected, state = load_cache(surface_id)
+        if state.get("version") != CACHE_VERSION:
+            if state:
+                print("      кешът е от по-стара стратегия — обхождането започва наново")
+            state = {}
+
+        windows = window_edges(since, until, WINDOW_DAYS)
+        done: set[str] = set(state.get("done_windows", []))
+
+        # „Готово“ важи само за стратегията, с която е записано. Кешът от
+        # седмичните прозорци е непълен: ако това условие не се сверяваше с
+        # размера, повторното пускане щеше да върне тихо старите 85%.
+        if state.get("done") and state.get("window_days") == WINDOW_DAYS:
+            print(f"      от кеша: {len(collected):,} публикации")
+            return collected
+        if state.get("done"):
+            print(f"      кешът е готов за прозорец от {state.get('window_days')} дни, "
+                  f"а сега е {WINDOW_DAYS} — обхождането започва наново "
+                  f"(вече изтеглените {len(collected):,} се запазват)")
+        if collected:
+            print(f"      от кеша: {len(collected):,} записа, "
+                  f"{len(done)} от {len(windows)} прозореца")
+
+        def save_state(finished: bool) -> None:
+            state_path.write_text(
+                json.dumps(
+                    {
+                        "version": CACHE_VERSION,
+                        "window_days": WINDOW_DAYS,
+                        "done_windows": sorted(done),
+                        "count": len(collected),
+                        "done": finished,
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+        # Прозорците на вече изтеглените се пропускат само ако размерът им
+        # съвпада: при друг размер границите са различни и покритието не важи.
+        if state.get("window_days") != WINDOW_DAYS:
+            done = set()
+
+        # Прозорецът се отбелязва като приключен САМО ако страницирането е
+        # стигнало докрай. Досега това ставаше безусловно и частично изтеглен
+        # прозорец се прескачаше при всяко следващо пускане — грешка, която не
+        # оставя следа и се вижда единствено чрез сравнение с друг източник.
+        непълни: list[str] = []
+        for index, (start, stop) in enumerate(windows):
+            key = f"{start:%Y%m%d}"
+            if key in done:
+                continue
+            _, пълен = fetch_window(surface_id, start, stop, collected, data_path)
+            if пълен:
+                done.add(key)
+            else:
+                непълни.append(key)
+            save_state(False)
+            if (index + 1) % 200 == 0 or index + 1 == len(windows):
+                print(f"      {index + 1}/{len(windows)} прозореца  "
+                      f"({len(collected):,} публикации, {retrieved_count:,} изтеглени)")
+
+        if непълни:
+            print(f"      ⚠ {len(непълни)} прозореца останаха непълни и ще се "
+                  "повторят при следващо пускане")
+            save_state(False)
+        else:
+            save_state(True)
+        return collected
+
+
+    print("\nизвличане:")
+    start_bound = pd.Timestamp(START_DATE).to_pydatetime()
+    end_bound = pd.Timestamp(END_DATE).to_pydatetime()
+    print(f"  кеш: {CACHE_DIR.resolve()}")
+    if FETCH_ENABLED:
+        print(f"  бюджет: {RECORD_BUDGET:,} записа "
+              f"({QUOTA_REMAINING:,} налични − {SAFETY_MARGIN:,} резерв)")
+    else:
+        print("  тегленето е ИЗКЛЮЧЕНО — работи се само с вече изтегленото")
+
+    # --- дневник на разхода --------------------------------------------------
+    # Броячът се нулира при всяко пускане на клетката, а квотата — не. Без
+    # дневник второто пускане в един и същи ден отпуска целия бюджет наново и
+    # предпазителят пази от превишение, каквото вече е станало.
+    USAGE_LOG = CACHE_DIR / "usage.jsonl"
+
+    recent = []
+    if USAGE_LOG.exists():
+        cutoff = pd.Timestamp.utcnow() - pd.Timedelta(days=7)
+        for line in USAGE_LOG.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                entry = json.loads(line)
+                if pd.Timestamp(entry["at"]) >= cutoff:
+                    recent.append(entry)
+            except (json.JSONDecodeError, KeyError, ValueError):
+                continue
+
+    spent_recently = sum(e.get("retrieved", 0) for e in recent)
+    if recent:
+        print(f"  дневник: {spent_recently:,} записа в {len(recent)} пускания "
+              "през последните 7 дни")
+        for entry in recent[-3:]:
+            print(f"    {entry['at'][:16]}  {entry.get('retrieved', 0):,}")
+        print("  ⚠ сверѝ QUOTA_REMAINING с платформата, преди да продължиш")
+    print()
+
+    def surface_identity(records_by_id: dict) -> tuple[str | None, str | None, float]:
+        """Коя страница е всъщност в данните и с какъв дял."""
+        from collections import Counter
+
+        seen = Counter(
+            (
+                (r.get("surface") or {}).get("name"),
+                (r.get("surface") or {}).get("username"),
+            )
+            for r in records_by_id.values()
+        )
+        if not seen:
+            return None, None, 0.0
+        (page_name, username), count = seen.most_common(1)[0]
+        return page_name, username, count / max(1, sum(seen.values()))
+
+
+    #: Потвърдени потребителски имена — сверени в самите данни.
+    #:
+    #: Адресът в `PAGES` не става за проверка: страницата на БНТ се води
+    #: `novinite.bnt` в адреса, а може да носи друго потребителско име. Затова
+    #: истината идва от полето `surface` в изтеглените записи, а тук се записва
+    #: чак след като е видяна.
+    CONFIRMED_USERNAMES = {
+        "DW": "dw.bulgarian",
+        "БНР Новини": "bnradio",
+        "Новините на NOVA": "novinite.nova",
+        "БНТ Новини": "novinite.bnt",
+        # Останалите от първата обиколка остават тук: ако някой ден се пусне
+        # смесен набор, потвърдените имена не бива да се губят.
+        "Труд": "trud.bg",
+        "24 Часа": "24chasa",
+        "БТА": "BulgarianNewsAgency",
+        # Три различни страници се явиха под това име, преди да излезе вярната:
+        #   @btvnewslive      — канадска телевизия, 64 855 чужди публикации
+        #   @btv.novinite.bg  — друга българска страница, сайт novinite.btv.bg
+        #   @btvnews          — тази: сайт btvnovinite.bg, съвпада с адреса
+        # Затова потвърждаването е по наблюдавано потребителско име, а не по
+        # заглавие: и трите се казват „bTV Новините“ с дребни разлики.
+        "bTV Новините": "btvnews",
+    }
+
+
+    def probe_identity(surface_id: str) -> tuple[str | None, str | None]:
+        """Име и потребителско име на страницата, с цената на пет записа."""
+        params = post_params(surface_id, start_bound, end_bound)
+        if "limit" in post_accepts:
+            params["limit"] = 5
+        sample = as_records(call(POST_PATH, params))[:5]
+        for record in sample:
+            surface = record.get("surface") or {}
+            if surface.get("username"):
+                return surface.get("name"), surface.get("username")
+        return None, None
+
+
+    # --- предварителна проверка на самоличността -----------------------------
+    # Пет записа на страница са нищожна цена пред 65 000, похарчени за грешна.
+    print("  проверка на самоличността:")
+    for name, surface_id in list(surfaces.items()):
+        if Path(CACHE_DIR / f"{surface_id}.jsonl").exists():
+            continue  # вече изтеглена — сверява се от самите данни по-долу
+        if not FETCH_ENABLED:
+            print(f"    · {name}: без кеш, тегленето е изключено — пропуска се")
+            surfaces.pop(name)
+            continue
+        page_name, username = probe_identity(surface_id)
+        expected = CONFIRMED_USERNAMES.get(name)
+        if username is None:
+            print(f"    ? {name}: страницата не върна разпознаваемо име")
+        elif expected is None:
+            print(f"    ? {name}: „{page_name}“ @{username} — непотвърдено")
+            print(f"        впиши го в CONFIRMED_USERNAMES, ако е вярното")
+            surfaces.pop(name)
+        elif username.lower() != expected.lower():
+            print(f"    ✗ {name}: „{page_name}“ @{username}, очаквано @{expected}")
+            surfaces.pop(name)
+        else:
+            print(f"    ✓ {name}: @{username}")
+    print()
+
+    records = []
+    incomplete: list[str] = []
+    rejected: list[str] = []
+    for name, surface_id in surfaces.items():
+        started = time.time()
+        print(f"  {name}:")
+        try:
+            collected = fetch_all(surface_id, start_bound, end_bound)
+        except BudgetExhausted as stop:
+            # Изтегленото остава на диска и следващото пускане продължава оттам,
+            # но НЕ влиза в анализа. Прекъснатата страница съдържа само първите
+            # прозорци, тоест ранната част на периода — а средните ѝ стойности
+            # биха изглеждали като характеристика на медията, не като артефакт
+            # от това докъде е стигнало извличането.
+            print(f"    ⛔ {stop}")
+            print("      частичните данни се пазят, но не влизат в анализа")
+            incomplete.append(name)
+            break
+        # Незавършено извличане не влиза в анализа, независимо колко записа е
+        # събрало. Прозорците се обхождат по ред, така че частичната страница
+        # покрива само началото на периода — 17 публикации от прекъснат пробег
+        # изглеждат като медия, която почти не публикува.
+        _, page_state = load_cache(surface_id)
+        if not page_state.get("done"):
+            print(f"    ⏸ извличането не е завършено ({len(collected):,} записа) "
+                  "— страницата се изключва от анализа")
+            incomplete.append(name)
+            continue
+
+        page_name, username, share = surface_identity(collected)
+        wanted = CONFIRMED_USERNAMES.get(name, "")
+        if username and wanted and username.lower() != wanted.lower():
+            print(f"    ✗ данните са на друга страница: „{page_name}“ @{username}")
+            print(f"      очаквано @{wanted} — страницата се изключва от анализа")
+            rejected.append(name)
+            continue
+        if share < 0.99:
+            print(f"    ⚠ смесени страници: водещата е само {share:.0%} от записите")
+
+        records += to_rows(collected.values(), name)
+        print(f"    {len(collected):,} публикации  ({time.time() - started:.0f} с)"
+              f"  [@{username}]")
+
+    if rejected:
+        print("\n✗ изключени поради несъответствие: " + ", ".join(rejected))
+
+    # Записва се дори при нула: така се вижда, че пускането е било безплатно.
+    with USAGE_LOG.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(
+            {"at": pd.Timestamp.utcnow().isoformat(), "retrieved": retrieved_count},
+            ensure_ascii=False) + "\n")
+
+    pending = [n for n in surfaces if n not in {r["page_name"] for r in records}]
+    print(f"\nзаявки: {request_count} | изтеглени записа: {retrieved_count:,} "
+          f"| уникални: {len(records):,}")
+    print(f"общо за последните 7 дни по дневник: {spent_recently + retrieved_count:,}")
+    if incomplete or pending:
+        print(
+            "\n⛔ Незавършени: "
+            f"{', '.join(incomplete + pending)}.\n"
+            "Изчакай квотата да се възстанови (подвижен седемдневен прозорец),\n"
+            "обнови QUOTA_REMAINING и пусни клетката пак — тя продължава от кеша."
+        )
+
+    posts = pd.DataFrame(records)
+    print(f"\nобщо: {len(posts)} публикации")
+else:
+    print("Няма намерени страници — провери имената в PAGES и параметрите по-горе.")
+    posts = pd.DataFrame()
+
+
 # %% [markdown]
-# ## Замяна 2 — в Клетка 2, на мястото на квотните настройки
+# ## Клетка Б — нова, веднага след Клетка А
 #
-# Блокът е малко под средата на клетката, до `RESULT_CAP` и `WINDOW_DAYS`.
-# `WINDOW_DAYS = 1` **не се променя** — дневният прозорец е причината тази
-# обиколка да очаква пълно покритие.
+# Сравнява покритието **вътре в средата**: месечните броеве от нашия корпус са
+# вписани като литерал, а навън излиза само таблицата с двата броя и разликата.
+#
+# Ползва `safe_export` и `MIN_CELL` от клетката за изнасяне по-долу в ноутбука.
+# Ако тя още не е изпълнена, клетката се справя и без нея — тогава записва
+# файловете сама, със същата проверка за минимален размер на групата.
 
 # %%
+# Проверката за разкриване е задължителна и когато `safe_export` още не е
+# дефиниран: правилата не зависят от това коя клетка е изпълнена преди коя.
+try:
+    safe_export
+except NameError:
+    MIN_CELL = 30
 
-#: ⚠ Сверѝ с платформата, преди да пуснеш. Числото по-долу е само пример.
-QUOTA_REMAINING = 120_000   # колкото показва платформата
-SAFETY_MARGIN = 15_000      # покрива повторни опити и грешка в оценката
-
-#: Включено значи, че клетката ще харчи квота. Изключи го веднага след
-#: успешното извличане, за да не плати повторно пускане по навик.
-FETCH_ENABLED = True
-
-# Очакван разход: ~82 200 записа при пълно покритие. Ако бюджетът свърши
-# по-рано, състоянието се запазва и следващото пускане продължава от
-# следващия неприключен ден — нищо не се плаща повторно.
-
-
-# %% [markdown]
-# ## Нова клетка — сравнение на покритието
-#
-# Поставя се **след Клетка 2**, преди клетките за анализа. Изисква `posts`
-# (произвежда се от Клетка 2) и `safe_export` с `MIN_CELL` (дефинирани
-# по-долу в ноутбука — ако още не са изпълнени, пусни първо тяхната клетка).
-
-# %%
-#
-# Въпросът е един: този път еднакво ли се покрива с изнесените таблици.
-# Затова сравнението става **тук**, вътре в средата, а навън излиза само
-# таблицата с двете числа и разликата — не самите публикации.
-#
-# Числата отдясно са от нашия корпус (Content Library експорти, поглъщане от
-# 04.09.2026) и са внесени като литерал нарочно: така сравнението не зависи от
-# това дали нещо е било изнесено преди него.
+    def safe_export(frame, name, count_column=None, note=""):
+        if len(frame) > 500:
+            raise ValueError(f"{name}: {len(frame)} реда — прилича на данни на ниво публикация")
+        if count_column and (frame[count_column] < MIN_CELL).any():
+            малки = int((frame[count_column] < MIN_CELL).sum())
+            raise ValueError(f"{name}: {малки} групи под {MIN_CELL} наблюдения")
+        frame.to_csv(f"export_{name}.csv", index=False, encoding="utf-8-sig")
+        print(f"✓ export_{name}.csv  ({len(frame)} реда)")
 
 МЕСЕЧНО_ЛОКАЛНО = {
     "БНТ Новини": {
