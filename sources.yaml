@@ -405,7 +405,7 @@ outlets:
   - id: 200314
     platform: facebook
     outlet: "Евроком"
-    name: "Новините на Евроком - Истината говори"
+    name: "Новините на Евроком"
     type: "телевизия"
     url: "https://www.facebook.com/EurocomNews"
     username: "EurocomNews"
