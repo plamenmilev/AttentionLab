@@ -1225,8 +1225,13 @@ _локални = pd.DataFrame(
      for стр, месеци in МЕСЕЧНО_ЛОКАЛНО.items() for м, n in месеци.items()]
 )
 
+# Времето се превръща тук, а не се разчита на Клетка 3: тя е СЛЕД тази и до
+# нея `created_time` са низове, точно както ги връща API-то. Клетката трябва да
+# работи там, където е поставена, а не само в един конкретен ред на изпълнение.
+_време = pd.to_datetime(posts["created_time"], utc=True, errors="coerce")
 _vre = (
-    posts.assign(месец=posts["created_time"].dt.strftime("%Y-%m"))
+    posts.assign(месец=_време.dt.strftime("%Y-%m"))
+    .dropna(subset=["месец"])
     .groupby(["page_name", "месец"])
     .size()
     .rename("vre")
