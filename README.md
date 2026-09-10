@@ -524,6 +524,9 @@ Facebook метриките не минават през API — те идват
 | `attentionlab/youtube_thumbs.py` | сваляне на миниатюрите от YouTube |
 | `attentionlab/youtube_channel.py` | изброяване на видеата от канал през Data API |
 | `attentionlab/youtube_stats.py` | събиране на гледания през YouTube Data API |
+| `attentionlab/youtube_descriptions.py` | описанията и етикетите на видеата, в отделен файл от гледанията |
+| `attentionlab/youtube_description_profile.py` | структурен профил на описанията по медии |
+| `attentionlab/youtube_upload_audit.py` | пълен ли е корпусът — срещу качванията на самите канали |
 | `attentionlab/schema.py` | каноничната схема и валидацията |
 | `attentionlab/timeutils.py` | конверсия на времена, независима от единицата на dtype-а |
 | `attentionlab/loaders.py` | четене на файловете и привеждане към схемата |
