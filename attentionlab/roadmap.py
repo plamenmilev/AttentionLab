@@ -36,12 +36,21 @@ ROADMAP = Path("docs") / "Experimental Roadmap.md"
 #: Заглавие на експеримент в документа: „## S9 — Състав или поведение“.
 HEADING = re.compile(r"^##\s+([A-ZА-Я]\d+)\s+—\s+(.+?)\s*(?:\*\(.*\)\*)?$", re.MULTILINE)
 
+#: Формата на номер в пътната карта: буква и цифри. Същата, която HEADING
+#: разпознава — оттам и смисълът ѝ тук. Пускане с идентификатор, който не може
+#: да е номер (профилът на описанията), не е експеримент от картата и липсата му
+#: в документа не е разминаване. Отчита се отделно, вместо да се премълчи:
+#: тихото изключване би било точно провалът, който тази проверка предотвратява.
+КОД = re.compile(r"^[A-ZА-Я]\d+$")
+
 
 @dataclass
 class RoadmapReport:
     stale: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     obsolete: list[str] = field(default_factory=list)
+    #: Пускания извън пътната карта — виждат се, но не я обявяват за изостанала.
+    outside: list[str] = field(default_factory=list)
     rows: list[dict] = field(default_factory=list)
     document: Path | None = None
     modified: datetime | None = None
@@ -54,8 +63,11 @@ class RoadmapReport:
         return pd.DataFrame(self.rows)
 
     def summary(self) -> str:
+        извън = (
+            f" Извън картата: {', '.join(self.outside)}." if self.outside else ""
+        )
         if self.ok:
-            return "Пътната карта е в крак с резултатите."
+            return "Пътната карта е в крак с резултатите." + извън
         parts = []
         if self.stale:
             parts.append(f"{len(self.stale)} с по-нови резултати: {', '.join(self.stale)}")
@@ -63,7 +75,7 @@ class RoadmapReport:
             parts.append(f"{len(self.missing)} липсват в документа: {', '.join(self.missing)}")
         if self.obsolete:
             parts.append(f"{len(self.obsolete)} описани, но вече ги няма: {', '.join(self.obsolete)}")
-        return "; ".join(parts) + "."
+        return "; ".join(parts) + "." + извън
 
 
 def check(config: Config | None = None, document: Path | None = None) -> RoadmapReport:
@@ -102,7 +114,10 @@ def check(config: Config | None = None, document: Path | None = None) -> Roadmap
         executed = _executed(run)
         newer = bool(executed and executed > modified)
 
-        if experiment_id not in described:
+        if not КОД.match(experiment_id):
+            report.outside.append(experiment_id)
+            state = "извън пътната карта"
+        elif experiment_id not in described:
             report.missing.append(experiment_id)
             state = "липсва в документа"
         elif run is None:
