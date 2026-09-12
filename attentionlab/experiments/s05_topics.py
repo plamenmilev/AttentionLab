@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 
 from .. import viz
@@ -21,7 +20,7 @@ from ..embeddings import TextEmbedder
 from ..loaders import load_window
 from ..pipeline import AnalysisData
 from ..stats import describe_group_differences
-from ..timeutils import epoch_seconds
+from ..topics import ПРАГ, ПРОЗОРЕЦ_Ч, topic_chains
 from .base import Experiment, ExperimentResult, Param
 
 
@@ -50,7 +49,7 @@ class TopicDynamicsExperiment(Experiment):
             "window_hours",
             "Прозорец на потока (часове)",
             "int",
-            default=48,
+            default=ПРОЗОРЕЦ_Ч,
             minimum=6,
             maximum=168,
             step=6,
@@ -59,7 +58,7 @@ class TopicDynamicsExperiment(Experiment):
             "similarity_threshold",
             "Праг за „същата тема“",
             "float",
-            default=0.80,
+            default=ПРАГ,
             minimum=0.4,
             maximum=0.99,
             step=0.01,
@@ -140,7 +139,7 @@ class TopicDynamicsExperiment(Experiment):
         except RuntimeError as exc:
             return self._insufficient(str(exc))
 
-        analysis = _topic_chains(
+        analysis = topic_chains(
             vectors,
             frame["published_at"].to_numpy(),
             frame["outlet_name"].astype(str).to_numpy(),
@@ -299,64 +298,5 @@ class TopicDynamicsExperiment(Experiment):
             params=options,
         )
 
-
-def _topic_chains(
-    vectors: np.ndarray,
-    timestamps: np.ndarray,
-    outlets: np.ndarray,
-    *,
-    window_hours: int,
-    threshold: float,
-) -> dict[str, np.ndarray]:
-    """Свързва всяка публикация с най-близката ѝ предшественичка в прозореца.
-
-    Обхожда потока веднъж, като поддържа плъзгащ прозорец — така сложността е
-    линейна по броя публикации и квадратична само в рамките на един прозорец.
-    Всяка верига получава номер на тема, наследен от първата си публикация.
-    """
-    n = len(vectors)
-    novelty = np.ones(n, dtype=float)
-    is_new = np.ones(n, dtype=bool)
-    topic = np.full(n, -1, dtype=np.int64)
-    lag_hours = np.full(n, np.nan, dtype=float)
-    offset_hours = np.zeros(n, dtype=float)
-    follows_self = np.zeros(n, dtype=bool)
-
-    times = epoch_seconds(timestamps)
-    window_seconds = window_hours * 3600.0
-
-    next_topic = 0
-    topic_start = {}
-    start = 0
-
-    for i in range(n):
-        while times[i] - times[start] > window_seconds:
-            start += 1
-
-        if i > start:
-            similarities = vectors[start:i] @ vectors[i]
-            best = int(np.argmax(similarities))
-            best_score = float(similarities[best])
-            novelty[i] = 1.0 - best_score
-
-            if best_score >= threshold:
-                parent = start + best
-                is_new[i] = False
-                topic[i] = topic[parent]
-                lag_hours[i] = (times[i] - times[parent]) / 3600.0
-                offset_hours[i] = (times[i] - topic_start[topic[i]]) / 3600.0
-                follows_self[i] = outlets[i] == outlets[parent]
-
-        if is_new[i]:
-            topic[i] = next_topic
-            topic_start[next_topic] = times[i]
-            next_topic += 1
-
-    return {
-        "новост": novelty,
-        "е_нова_тема": is_new,
-        "тема": topic,
-        "закъснение_ч": lag_hours,
-        "отместване_ч": offset_hours,
-        "следва_себе_си": follows_self,
-    }
+# Веригите се строят в `attentionlab.topics.topic_chains` — общо за S5 и E5, за да
+# е „тема“ едно и също нещо в двата експеримента и да се запазва по item_id.
