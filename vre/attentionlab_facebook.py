@@ -2124,8 +2124,9 @@ sections: list[tuple[str, pd.DataFrame, str, str | None]] = [
     ("Асиметрия на негативността", negativity, "негативност", None),
     ("Профил по страници (z-стойности)", by_page.reset_index(), "профил_по_страници", "n"),
     ("Динамика по месеци (z-стойности)", monthly, "профил_по_месеци", "n"),
-    ("Динамика по медия и месец" + (f" (без {len(_малки)} клетки под {MIN_CELL})" if len(_малки) else ""),
-     monthly_by_page_out, "профил_по_медия_и_месец", "n"),
+    # Заглавието е стабилно нарочно: локално файлът се именува по него, а S9 и E7
+    # го търсят по име. Изключените клетки стоят в реда под заглавието.
+    ("Динамика по медия и месец", monthly_by_page_out, "профил_по_медия_и_месец", "n"),
     ("Отклик: корелации на ниво публикация", response, "отклик_корелации", "n"),
     ("Негативност на отклика (дял гняв+тъга)", response_by_page, "негативност_на_отклика", "n"),
     ("Ангажираност като дял от показванията", rate_summary, "дял_от_показванията", "n"),
@@ -2158,7 +2159,11 @@ for title, frame, name, count_column in sections:
     # Същата проверка както при CSV и при фигурите — носителят не променя
     # какво е допустимо да напусне средата.
     check_disclosure(frame, name, count_column)
-    cells.append(markdown_cell(f"## {title}\n\n{markdown_table(frame)}\n"))
+    # Бележка под заглавието, не в него: заглавието е името на файла навън.
+    бележка = ""
+    if name == "профил_по_медия_и_месец" and EXCLUDED_NOTE:
+        бележка = f"_{EXCLUDED_NOTE[2:].capitalize()}._\n\n"
+    cells.append(markdown_cell(f"## {title}\n\n{бележка}{markdown_table(frame)}\n"))
 
 if EMBED_FIGURES and FIGURES:
     cells.append(markdown_cell("## Фигури\n"))

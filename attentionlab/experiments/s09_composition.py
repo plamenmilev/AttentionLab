@@ -300,9 +300,13 @@ class CompositionExperiment(Experiment):
         runs = sorted(folder.glob(f"{EXPERIMENT_ID}_*"), reverse=True)
         table = None
         for run in runs:
-            candidate = run / "динамика_по_медия_и_месец.csv"
-            if candidate.exists():
-                table = pd.read_csv(candidate, encoding="utf-8-sig")
+            # По префикс, не по точно име: веднъж заглавието на секцията понесе
+            # уговорка („без 1 клетки под 30“) и файлът се преименува — а точното
+            # име тихо върна предишното пускане на F1. Взима се само от
+            # най-новото пускане, което изобщо има таблицата.
+            candidates = sorted(run.glob("динамика_по_медия_и_месец*.csv"))
+            if candidates:
+                table = pd.read_csv(candidates[0], encoding="utf-8-sig")
                 break
         if table is None:
             return (
