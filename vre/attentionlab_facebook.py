@@ -1724,6 +1724,27 @@ share_by_month = share_by_month.reset_index()
 print(f"\nразбивка по медия и месец: {len(monthly_by_page)} реда")
 print(f"най-малка група: {monthly_by_page['n'].min()} публикации")
 
+# --- изнасяната версия: без клетките под MIN_CELL ------------------------------
+# Делът в обема по-горе е сметнат от пълната таблица — там броят е самата мярка
+# и малка група не разкрива нищо. Но стандартизираните индекси на 25 публикации
+# са друго: те не бива да напускат средата. Затова има две таблици: пълната за
+# анализа и тази за трите пътя навън (CSV, фигури, резултатен ноутбук), които
+# иначе биха филтрирали поотделно и щяха да се разминат.
+#
+# Първият случай: Блиц, септември 2023 — 944 публикации, 25 с текст. През есента
+# на 2023 страницата публикува почти само голи връзки (юли 100% с текст, август
+# 24%, септември 2.6%, октомври 38%). Издателска стратегия, не пропуск в
+# събирането — и затова се записва в бележката, а не се заглажда.
+_малки = monthly_by_page[monthly_by_page["n"] < MIN_CELL]
+monthly_by_page_out = monthly_by_page[monthly_by_page["n"] >= MIN_CELL]
+EXCLUDED_NOTE = (
+    f"; изключени {len(_малки)} клетки под {MIN_CELL}: "
+    + "; ".join(f"{r['страница']} {r['месец']} ({int(r['n'])})" for _, r in _малки.iterrows())
+    if len(_малки) else ""
+)
+if len(_малки):
+    print(f"под {MIN_CELL} и извън изнасянето: {EXCLUDED_NOTE[2:]}")
+
 # %%
 # ============================================================================
 #  КЛЕТКА 9 — Експорт  ⚠ САМО АГРЕГАТИ
@@ -1800,8 +1821,8 @@ if not rate_summary.empty:
 if not robustness.empty:
     safe_export(robustness, "устойчивост_заглавия_от_връзки",
                 note="броеве със и без заглавията от споделените връзки")
-safe_export(monthly_by_page, "профил_по_медия_и_месец", count_column="n",
-            note="стандартизирани индекси по страница и месец")
+safe_export(monthly_by_page_out, "профил_по_медия_и_месец", count_column="n",
+            note="стандартизирани индекси по страница и месец" + EXCLUDED_NOTE)
 safe_export(share_by_month, "дял_в_обема_по_месеци",
             note="дял на всяка страница в месечния обем, %")
 
@@ -2005,15 +2026,16 @@ emit(figure, "Динамика на конструктите по месеци")
 # Ако общият наклон се дължи на промяна в състава, тук той ще изчезне: вътре в
 # една медия съставът е постоянен по построение. Ако се запази във всички пет,
 # значи медиите наистина са променили начина си на писане.
-check_disclosure(monthly_by_page, "профил_по_медия_и_месец", "n")
+# Изнасяната версия: клетка под MIN_CELL остава празнина в кривата, не точка.
+check_disclosure(monthly_by_page_out, "профил_по_медия_и_месец", "n")
 
-TRENDING = [c for c in ("натоварване", "забележимост") if c in monthly_by_page.columns]
+TRENDING = [c for c in ("натоварване", "забележимост") if c in monthly_by_page_out.columns]
 figure, panels = plt.subplots(1, len(TRENDING), figsize=(FIGURE_WIDTH, 3.6), sharex=True)
 panels = np.atleast_1d(panels)
 
 for panel, construct in zip(panels, TRENDING):
-    for page in sorted(monthly_by_page["страница"].unique()):
-        block = monthly_by_page[monthly_by_page["страница"] == page].sort_values("месец")
+    for page in sorted(monthly_by_page_out["страница"].unique()):
+        block = monthly_by_page_out[monthly_by_page_out["страница"] == page].sort_values("месец")
         panel.plot(block["месец"], block[construct], label=page, linewidth=1.2)
     panel.set_title(construct, loc="left", fontsize=10)
     panel.set_ylabel("z-стойност")
@@ -2102,7 +2124,8 @@ sections: list[tuple[str, pd.DataFrame, str, str | None]] = [
     ("Асиметрия на негативността", negativity, "негативност", None),
     ("Профил по страници (z-стойности)", by_page.reset_index(), "профил_по_страници", "n"),
     ("Динамика по месеци (z-стойности)", monthly, "профил_по_месеци", "n"),
-    ("Динамика по медия и месец", monthly_by_page, "профил_по_медия_и_месец", "n"),
+    ("Динамика по медия и месец" + (f" (без {len(_малки)} клетки под {MIN_CELL})" if len(_малки) else ""),
+     monthly_by_page_out, "профил_по_медия_и_месец", "n"),
     ("Отклик: корелации на ниво публикация", response, "отклик_корелации", "n"),
     ("Негативност на отклика (дял гняв+тъга)", response_by_page, "негативност_на_отклика", "n"),
     ("Ангажираност като дял от показванията", rate_summary, "дял_от_показванията", "n"),
