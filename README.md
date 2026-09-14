@@ -572,6 +572,7 @@ python -m attentionlab.youtube_descriptions --all --attach
 | `attentionlab/features/` | текстови, времеви и визуални признаци |
 | `attentionlab/embeddings.py` | ембединги + кеш (текст и CLIP) |
 | `attentionlab/topics.py` | вериги от заглавия по тема — общи за S5 и E5, запазени по `item_id` |
+| `attentionlab/manual_checks.py` | извадки за ръчни проверки (З-5) — редове на ниво публикация в `outputs/проверки/`, извън консолидацията |
 | `attentionlab/pipeline.py` | сглобяване на аналитичната таблица |
 | `attentionlab/modeling.py` | обучение, разделяне, оценка |
 | `attentionlab/stats.py` | bootstrap, пермутации, размер на ефекта |
