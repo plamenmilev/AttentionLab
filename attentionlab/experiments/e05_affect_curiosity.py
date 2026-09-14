@@ -16,6 +16,7 @@ from .. import viz
 from ..features.text import TEXT_FEATURE_GROUPS
 from ..pipeline import AnalysisData
 from ..stats import adjust_p_values, correlation, permutation_test
+from ..topics import ОБЛАСТИ_ПЛАТФОРМИ, assign_topic_areas
 from .base import Experiment, ExperimentResult, Param
 
 AFFECT_FEATURES = TEXT_FEATURE_GROUPS["affect"]
@@ -64,6 +65,17 @@ class AffectCuriosityExperiment(Experiment):
             help="Facebook и YouTube възнаграждават различни сигнали.",
         ),
         Param(
+            "by_area",
+            "Вътре в предметна област",
+            "bool",
+            default=True,
+            help=(
+                "Повтаря корелацията на положителната лексика и асиметрията вътре в "
+                "предметна област (клъстери на заглавията, общи за двете платформи). "
+                "Проверява дали обръщането на знака между платформите е среда или тема."
+            ),
+        ),
+        Param(
             "curiosity_split",
             "Праг за „висок индекс на любопитство“",
             "float",
@@ -75,6 +87,10 @@ class AffectCuriosityExperiment(Experiment):
     )
 
     def run(self, data: AnalysisData, **params) -> ExperimentResult:
+        # З-8: същите величини вътре в предметна област. Ако обръщането на знака
+        # при положителната лексика между платформите оцелее при фиксирана
+        # област, обяснението „средата“ се подсилва; ако изчезне — двете
+        # платформи просто отразяват различни теми.
         blocked = self._needs_engagement(data)
         if blocked:
             return blocked
@@ -237,6 +253,44 @@ class AffectCuriosityExperiment(Experiment):
                     matrix, title="Spearman ρ по платформа"
                 )
 
+        metrics: dict[str, float] = {}
+
+        # --- 5. Вътре в предметна област (З-8) ----------------------------------
+        # Знакът на положителната лексика е + във Facebook и − в YouTube. Дали това
+        # е средата, или различни теми, се решава при фиксирана област: за всяка
+        # област — ρ и δ поотделно; отгоре — частична корелация след центриране по
+        # област и в колко от областите знакът съвпада с общия.
+        области_бележка = ""
+        if options.get("by_area", True) and {"item_id", "title", "platform"} <= set(work.columns):
+            try:
+                области = assign_topic_areas(
+                    work, self.config, platforms=ОБЛАСТИ_ПЛАТФОРМИ, progress=lambda m: None
+                )
+            except (KeyError, FileNotFoundError, RuntimeError):
+                области = None
+            if области is not None and области.notna().sum() >= 1000:
+                по_области, обобщение_области = _вътре_в_област(
+                    work, области, target_column, seed
+                )
+                if по_области is not None:
+                    tables["По предметни области"] = по_области
+                    tables["Вътре в област — обобщение"] = обобщение_области
+                    for _, ред in обобщение_области.iterrows():
+                        metrics[f"ρ t_positive вътре в област · {ред['платформа']}"] = float(ред["ρ t_positive, вътре в област"])
+                        metrics[f"δ вътре в област · {ред['платформа']}"] = float(ред["Cliff's δ, средно по области"])
+                    части = "; ".join(
+                        f"{r['платформа']}: ρ(t_positive) {r['ρ t_positive, общо']:+.3f} общо → "
+                        f"{r['ρ t_positive, вътре в област']:+.3f} вътре в област, знакът съвпада в "
+                        f"{int(r['области със същия знак'])} от {int(r['области'])} области"
+                        for _, r in обобщение_области.iterrows()
+                    )
+                    области_бележка = (
+                        "Вътре в предметна област (клъстери на заглавията, общи за Facebook и "
+                        f"YouTube): {части}. Ако знакът оцелява при фиксирана област, разликата "
+                        "между платформите не е в темите, които отразяват, а в средата."
+                    )
+                    допълнителни.append(области_бележка)
+
         strongest = correlations.iloc[0] if not correlations.empty else None
         summary = (
             f"Най-силен сигнал: `{strongest['признак']}` "
@@ -250,13 +304,13 @@ class AffectCuriosityExperiment(Experiment):
                 f"δ = {curiosity_result.effect_size:+.3f} (p = {curiosity_result.p_value:.4f})."
             )
 
-        metrics = {
+        metrics.update({
             "най-силна абсолютна корелация": float(abs(strongest["Spearman ρ"]))
             if strongest is not None
             else float("nan"),
             "значими сигнали": float(correlations["значимо"].sum()),
             "проверени сигнали": float(len(correlations)),
-        }
+        })
         if negativity:
             metrics["асиметрия негативност (δ)"] = negativity["delta"]
 
@@ -268,6 +322,62 @@ class AffectCuriosityExperiment(Experiment):
             notes=list(data.notes) + допълнителни,
             params=options,
         )
+
+
+def _вътре_в_област(
+    work: pd.DataFrame, области: pd.Series, target_column: str, seed: int
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
+    """ρ и δ за всяка област и платформа; отгоре — частична корелация по област."""
+    from scipy.stats import spearmanr
+
+    from ..stats import cliffs_delta
+
+    if "t_positive" not in work.columns:
+        return None, None
+    редове = []
+    обобщение = []
+    for платформа, група in work.groupby("platform", dropna=False):
+        обл = области.loc[група.index]
+        група = група[обл.notna()]
+        обл = обл.loc[група.index].astype(str)
+        if len(група) < 1000:
+            continue
+        общо_ρ = float(spearmanr(група["t_positive"], група[target_column]).correlation)
+        # Частична корелация: и двете величини центрирани по област, после ранг.
+        y = група[target_column].astype(float)
+        x = група["t_positive"].astype(float)
+        yc = y - y.groupby(обл.to_numpy()).transform("mean")
+        xc = x - x.groupby(обл.to_numpy()).transform("mean")
+        вътре_ρ = float(spearmanr(xc, yc).correlation)
+        същ_знак = 0
+        делти = []
+        for област, част in група.groupby(обл.to_numpy()):
+            if len(част) < 200:
+                continue
+            ρ = float(spearmanr(част["t_positive"], част[target_column]).correlation)
+            v = част["t_valence"] if "t_valence" in част.columns else част["t_positive"] - част["t_negative"]
+            отр = част.loc[v < 0, target_column].to_numpy()
+            пол = част.loc[v > 0, target_column].to_numpy()
+            δ = float(cliffs_delta(отр, пол)) if len(отр) >= 30 and len(пол) >= 30 else float("nan")
+            делти.append(δ)
+            същ_знак += int(np.sign(ρ) == np.sign(общо_ρ) and abs(ρ) > 1e-9)
+            редове.append({
+                "платформа": str(платформа), "област": област, "n": len(част),
+                "ρ t_positive ↔ внимание": round(ρ, 4),
+                "Cliff's δ (отр. срещу пол.)": round(δ, 4) if pd.notna(δ) else np.nan,
+            })
+        брой = sum(1 for r in редове if r["платформа"] == str(платформа))
+        обобщение.append({
+            "платформа": str(платформа),
+            "области": брой,
+            "ρ t_positive, общо": round(общо_ρ, 4),
+            "ρ t_positive, вътре в област": round(вътре_ρ, 4),
+            "области със същия знак": същ_знак,
+            "Cliff's δ, средно по области": round(float(np.nanmean(делти)), 4) if делти else np.nan,
+        })
+    if not редове:
+        return None, None
+    return pd.DataFrame(редове), pd.DataFrame(обобщение)
 
 
 def _negativity_asymmetry(

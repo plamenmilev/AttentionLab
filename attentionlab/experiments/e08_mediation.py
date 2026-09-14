@@ -56,7 +56,7 @@ import pandas as pd
 from .. import viz
 from ..pipeline import AnalysisData
 from ..stats import demean_two_way
-from ..topics import ПРАГ, ПРОЗОРЕЦ_Ч, assign_topics
+from ..topics import ОБЛАСТИ_ПЛАТФОРМИ, ПРАГ, ПРОЗОРЕЦ_Ч, assign_topic_areas, assign_topics
 from .base import Experiment, ExperimentResult, Param
 
 ЦЕЛИ = {
@@ -183,9 +183,25 @@ class MediationExperiment(Experiment):
                     размер = теми.groupby(теми).transform("size")
                     в_повторена_тема = int(((размер > 1) & теми.notna()).sum())
 
+        # Предметната област е другият конфундер — „какъв вид новини“, не „същата
+        # новина“. Клъстер, общ за Facebook и YouTube; всички наблюдения носят
+        # вариация. Трети вариант до първите два.
+        области: pd.Series | None = None
+        if options["control_topic"] and {"item_id", "title", "platform"} <= set(work.columns):
+            try:
+                области = assign_topic_areas(
+                    work, self.config, platforms=ОБЛАСТИ_ПЛАТФОРМИ, progress=lambda m: None
+                )
+            except (KeyError, FileNotFoundError, RuntimeError):
+                области = None
+            if области is not None and области.notna().sum() < 1000:
+                области = None
+
         варианти = [("медия" if options["control_outlet"] else "без центриране", None)]
         if теми is not None:
             варианти.append(("медия + тема", теми))
+        if области is not None:
+            варианти.append(("медия + област", области))
 
         rows = []
         for спецификация, теми_за_варианта in варианти:
@@ -228,6 +244,11 @@ class MediationExperiment(Experiment):
         ]
         с_тема = оценки[
             (оценки["спецификация"] == "медия + тема")
+            & (оценки["посредник"] == "дял на гнева")
+            & (оценки["цел"] == "внимание (y_age_adjusted)")
+        ]
+        с_област = оценки[
+            (оценки["спецификация"] == "медия + област")
             & (оценки["посредник"] == "дял на гнева")
             & (оценки["цел"] == "внимание (y_age_adjusted)")
         ]
@@ -363,9 +384,22 @@ class MediationExperiment(Experiment):
                 "M и Y при фиксиран X. В това пускане темата не е контролирана "
                 "(изключена или недостъпна) — а тя е правдоподобният общ конфундер."
             )
+        if not с_област.empty:
+            о = с_област.iloc[0]
+            notes.append(
+                (
+                    f"Контрол за предметната област (клъстер на заглавията, общ за Facebook и "
+                    f"YouTube; {области.nunique()} области): a = {о['a (текст → гняв)']:+.4f}, "
+                    f"b = {о['b (гняв → внимание)']:+.4f}, косвен {о['косвен (a·b)']:+.4f} "
+                    f"[{о['косвен, долна']:+.4f}; {о['косвен, горна']:+.4f}] върху {int(о['n']):,} публикации "
+                    "— всички носят вариация, за разлика от веригите. Областта отговаря на "
+                    "„какъв вид новини“, темата — на „същата новина ли е“; двата контрола се "
+                    "четат заедно."
+                ).replace(",", " ")
+            )
         notes.append(
             "Числата описват разлагане при допускането за липсващ конфундер, не "
-            "причинност — и при контрол за тема."
+            "причинност — и при контрол за тема или област."
         )
 
         дял = основна["дял косвен"]
@@ -395,6 +429,15 @@ class MediationExperiment(Experiment):
                         "n в повторена тема": float(в_повторена_тема),
                     }
                     if not с_тема.empty
+                    else {}
+                ),
+                **(
+                    {
+                        "общ ефект · + област": float(с_област.iloc[0]["общ (c)"]),
+                        "пряк ефект · + област": float(с_област.iloc[0]["пряк (c')"]),
+                        "косвен ефект · + област": float(с_област.iloc[0]["косвен (a·b)"]),
+                    }
+                    if not с_област.empty
                     else {}
                 ),
             },
