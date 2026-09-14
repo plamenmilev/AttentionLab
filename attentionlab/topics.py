@@ -206,3 +206,223 @@ def _topics_for_platform(
         f"{int((размер > 1).sum()):,} с повече от една публикация; записано в {път.name}"
     )
     return таблица.set_index("item_id")
+
+
+# ============================================================================
+#  Предметни области — клъстери, не вериги (З-7)
+# ============================================================================
+#
+# Веригите отговарят на „същата новина ли е“. Те не отговарят на „какъв вид
+# новини отразява този оператор“ — а това е вторият конфундер: две платформи
+# могат да се различават по знак на афекта просто защото отразяват различни
+# теми. Областта е клъстер на векторните представяния: публикации за
+# икономика, за спорт, за международни новини, независимо дали са едно и
+# същото събитие.
+#
+# Броят области не се фиксира наум. Силуетът — критерият на S3 — тук не помага:
+# при кратки новинарски заглавия е 0.02–0.04 и расте монотонно с k до ръба на
+# мрежата, тоест „избира“ най-голямото k. Затова критерият е **стабилността**:
+# ARI между две начални числа върху една и съща извадка. Измерено на 14.09.2026
+# с пълен KMeans (n_init = 10): k = 10 → 0.99, 20 → 0.85, 25 → 0.80, 30 → 0.80,
+# 40 → 0.66, 60 → 0.81. С MiniBatchKMeans и три старта същото даваше 0.43–0.56
+# при всяко k — нестабилността беше на алгоритъма, не на данните. Кривата не е
+# монотонна, тъй че „най-голямото k над праг“ избира ръба на мрежата (60) —
+# същият капан като λ_E = 0 в C2. Затова: **избира се k с най-висок ARI сред
+# вътрешните точки на мрежата**; краищата не се цитират като избор. Силуетът се
+# докладва, но не решава. Цялата крива стои в `..._избор_на_k.csv`.
+#
+# Уебът нарочно не влиза по подразбиране: 3.5 млн. заглавия при 53/с на CPU са
+# 18 часа вграждане, а трите употреби (E5, E6, E4) са върху Facebook и YouTube,
+# чиито заглавия вече са в кеша от веригите.
+
+#: Мрежата за избор на брой области и размерите на извадките.
+ОБЛАСТИ_K = (10, 15, 20, 30, 40, 60)
+ОБЛАСТИ_ARI_ПРАГ = 0.80
+ОБЛАСТИ_ИЗВАДКА_ЗА_ОБУЧЕНИЕ = 100_000
+ОБЛАСТИ_ИЗВАДКА_ЗА_СИЛУЕТ = 20_000
+ОБЛАСТИ_ИЗВАДКА_ЗА_СТАБИЛНОСТ = 100_000
+ОБЛАСТИ_ЕТИКЕТ_ТЕРМИНИ = 6
+
+#: Платформите, върху които са построени общите области — тези с метрики.
+ОБЛАСТИ_ПЛАТФОРМИ = ("facebook", "youtube")
+
+
+def assign_topic_areas(
+    frame: pd.DataFrame,
+    config: Config | None = None,
+    *,
+    k: int | None = None,
+    platforms: tuple[str, ...] | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> pd.Series:
+    """Предметна област за всеки ред на `frame`, подравнена по индекса му.
+
+    `platforms` задава върху кои платформи са построени областите. По
+    подразбиране — тези в `frame`; но пускане само за Facebook трябва да ползва
+    **общите** области за Facebook и YouTube, не свои — иначе „област 07“ значи
+    различно нещо в двата разреза и сравнението между платформи вътре в област
+    се обезсмисля. Затова експериментите подават `ОБЛАСТИ_ПЛАТФОРМИ` изрично.
+
+    Областите се строят **общо** за платформите, налични в `frame` — една и
+    същата област трябва да значи едно и същото във Facebook и в YouTube, иначе
+    сравнението между платформи вътре в област е безсмислено. Резултатът е низ
+    „област:NN“. Кешът носи k, модела и платформите в името си.
+    """
+    config = config or get_config()
+    say = progress or (lambda _m: None)
+    нужни = {"item_id", "platform", "title"}
+    if not нужни <= set(frame.columns):
+        raise KeyError(f"липсват колони: {sorted(нужни - set(frame.columns))}")
+    платформи = tuple(sorted(platforms or frame["platform"].dropna().astype(str).unique()))
+    таблица = _areas_for_platforms(платформи, config, k=k, say=say)
+    if таблица is None:
+        return pd.Series(pd.NA, index=frame.index, dtype="string")
+    съответствие = frame["item_id"].map(таблица["област"])
+    return ("област:" + съответствие.astype("Int64").astype("string").str.zfill(2)).where(
+        съответствие.notna(), pd.NA
+    )
+
+
+def _areas_stem(config: Config, платформи: tuple[str, ...], k: int | str) -> Path:
+    from .embeddings import TextEmbedder
+
+    модел = TextEmbedder(config).model_name.split("/")[-1]
+    return config.paths.resolved("interim") / f"области_k{k}_{модел}_{'+'.join(платформи)}"
+
+
+def _areas_for_platforms(
+    платформи: tuple[str, ...],
+    config: Config,
+    *,
+    k: int | None,
+    say: Callable[[str], None],
+) -> pd.DataFrame | None:
+    """Областите за набор платформи — от кеша или построени и записани."""
+    # При зададено k кешът е по k; при избор по силует — първо се търси „избран“.
+    if k is None:
+        кандидати = sorted(config.paths.resolved("interim").glob(
+            f"области_k*_*_{'+'.join(платформи)}.parquet"
+        ))
+    else:
+        кандидати = [_areas_stem(config, платформи, k).with_suffix(".parquet")]
+    for път in кандидати:
+        if път.exists():
+            таблица = pd.read_parquet(път).set_index("item_id")
+            say(f"  области: {len(таблица):,} от кеша ({път.name})")
+            return таблица
+
+    from sklearn.cluster import KMeans
+    from sklearn.metrics import adjusted_rand_score, silhouette_score
+
+    from .embeddings import TextEmbedder
+
+    кадър = pd.read_parquet(
+        config.paths.resolved("processed") / "analysis_frame.parquet",
+        columns=["item_id", "platform", "title"],
+    )
+    кадър = кадър[кадър["platform"].astype(str).isin(платформи)].dropna(subset=["title", "item_id"])
+    кадър = кадър[кадър["title"].astype(str).str.strip().str.len() > 0].reset_index(drop=True)
+    if len(кадър) < 5_000:
+        return None
+
+    say(f"  области: вграждане на {len(кадър):,} заглавия ({', '.join(платформи)})…")
+    try:
+        vectors = TextEmbedder(config).encode(кадър["title"].astype(str).tolist())
+    except RuntimeError as exc:
+        say(f"  области: {exc}")
+        return None
+    vectors = np.asarray(vectors, dtype=np.float32)
+    # Косинусова геометрия: векторите се нормират, тъй че евклидовото k-means
+    # върху тях е k-means по косинус.
+    норми = np.linalg.norm(vectors, axis=1, keepdims=True)
+    vectors = vectors / np.clip(норми, 1e-9, None)
+
+    seed = int(config.project.random_seed)
+    rng = np.random.default_rng(seed)
+    обучение = rng.choice(len(vectors), size=min(ОБЛАСТИ_ИЗВАДКА_ЗА_ОБУЧЕНИЕ, len(vectors)), replace=False)
+    силует_ид = rng.choice(обучение, size=min(ОБЛАСТИ_ИЗВАДКА_ЗА_СИЛУЕТ, len(обучение)), replace=False)
+
+    стаб_ид = rng.choice(len(vectors), size=min(ОБЛАСТИ_ИЗВАДКА_ЗА_СТАБИЛНОСТ, len(vectors)), replace=False)
+
+    def _двойка(кандидат: int):
+        m1 = KMeans(n_clusters=кандидат, random_state=seed, n_init=10).fit(vectors[обучение])
+        m2 = KMeans(n_clusters=кандидат, random_state=seed + 1, n_init=10).fit(vectors[обучение])
+        return m1, float(adjusted_rand_score(m1.predict(vectors[стаб_ид]), m2.predict(vectors[стаб_ид])))
+
+    избор_редове = []
+    модели: dict[int, object] = {}
+    if k is None:
+        say("  области: избор на k по стабилност (ARI при две начални числа)…")
+        for кандидат in ОБЛАСТИ_K:
+            m1, ari_k = _двойка(кандидат)
+            модели[кандидат] = m1
+            етикети = m1.predict(vectors[силует_ид])
+            с = float(silhouette_score(vectors[силует_ид], етикети)) if len(set(етикети)) > 1 else float("nan")
+            избор_редове.append({"k": кандидат, "ARI при две начални числа": round(ari_k, 4), "силует": round(с, 4)})
+            say(f"    k = {кандидат}: ARI {ari_k:.3f}, силует {с:.4f}")
+        избор = pd.DataFrame(избор_редове)
+        вътрешни = избор[(избор["k"] > избор["k"].min()) & (избор["k"] < избор["k"].max())]
+        кандидати_k = вътрешни if not вътрешни.empty else избор
+        k = int(кандидати_k.loc[кандидати_k["ARI при две начални числа"].idxmax(), "k"])
+        say(f"  области: избрано k = {k} (най-висок ARI сред вътрешните точки на мрежата)")
+
+    if k in модели:
+        модел = модели[k]
+        ari = float(pd.DataFrame(избор_редове).set_index("k").loc[k, "ARI при две начални числа"])
+    else:
+        модел, ari = _двойка(k)
+    области = модел.predict(vectors)
+    say(f"  области: k = {k}, стабилност ARI = {ari:.3f}")
+
+    # Етикети: най-характерните леми по log-odds спрямо останалите области.
+    етикети = _area_labels(кадър["title"].astype(str), области, k, rng)
+
+    основа = _areas_stem(config, платформи, k)
+    таблица = pd.DataFrame({"item_id": кадър["item_id"].to_numpy(), "област": области.astype(int)})
+    таблица.to_parquet(основа.with_suffix(".parquet"), index=False)
+    размер = pd.Series(области).value_counts().sort_index()
+    pd.DataFrame(
+        {"област": [f"област:{i:02d}" for i in размер.index], "публикации": размер.to_numpy(),
+         "дял": (размер / размер.sum()).round(4).to_numpy(), "етикет": [етикети[i] for i in размер.index]}
+    ).to_csv(str(основа) + "_етикети.csv", index=False, encoding="utf-8-sig")
+    pd.DataFrame(избор_редове or [{"k": k, "силует": float("nan")}]).assign(
+        **{"избрано k": k, "ARI при две начални числа": round(ari, 4)}
+    ).to_csv(str(основа) + "_избор_на_k.csv", index=False, encoding="utf-8-sig")
+    say(f"  области: {k} области за {len(таблица):,} публикации; записано в {основа.name}.*")
+    return таблица.set_index("item_id")
+
+
+def _area_labels(заглавия: pd.Series, области: np.ndarray, k: int, rng) -> dict[int, str]:
+    """Най-характерните леми на всяка област — по log-odds спрямо останалите."""
+    import re
+    from collections import Counter
+
+    import simplemma
+
+    стоп = {"за", "на", "и", "в", "с", "от", "по", "да", "се", "не", "е", "че", "как",
+            "при", "до", "след", "към", "във", "със", "или", "но", "ще", "са", "го",
+            "ли", "който", "която", "които", "това", "този", "тази", "тези", "най",
+            "the", "of", "and", "to", "in", "видео", "снимки", "новини"}
+    извадка = rng.choice(len(заглавия), size=min(200_000, len(заглавия)), replace=False)
+    броячи = {i: Counter() for i in range(k)}
+    общ = Counter()
+    for idx in извадка:
+        думи = re.findall(r"[а-яА-Яa-zA-Z]{3,}", str(заглавия.iloc[idx]).lower())
+        леми = {simplemma.lemmatize(д, lang="bg") for д in думи} - стоп
+        броячи[int(области[idx])].update(леми)
+        общ.update(леми)
+    общо = sum(общ.values()) or 1
+    етикети: dict[int, str] = {}
+    for i in range(k):
+        n_i = sum(броячи[i].values()) or 1
+        # Долен праг по честота: log-odds иначе предпочита дума, срещана десет
+        # пъти само в тази област, пред дума, срещана хиляда пъти предимно тук.
+        # Етикетът трябва да е характерен И често срещан.
+        минимум = max(50, int(0.005 * len(извадка) * (n_i / общо)))
+        оценки = {
+            л: np.log((c + 1) / n_i) - np.log((общ[л] - c + 1) / (общо - n_i + 1))
+            for л, c in броячи[i].items() if c >= минимум
+        }
+        най = sorted(оценки, key=оценки.get, reverse=True)[:ОБЛАСТИ_ЕТИКЕТ_ТЕРМИНИ]
+        етикети[i] = ", ".join(най) if най else "—"
+    return етикети
