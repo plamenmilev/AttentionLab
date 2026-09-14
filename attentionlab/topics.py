@@ -385,9 +385,14 @@ def _areas_for_platforms(
         {"област": [f"област:{i:02d}" for i in размер.index], "публикации": размер.to_numpy(),
          "дял": (размер / размер.sum()).round(4).to_numpy(), "етикет": [етикети[i] for i in размер.index]}
     ).to_csv(str(основа) + "_етикети.csv", index=False, encoding="utf-8-sig")
-    pd.DataFrame(избор_редове or [{"k": k, "силует": float("nan")}]).assign(
-        **{"избрано k": k, "ARI при две начални числа": round(ari, 4)}
-    ).to_csv(str(основа) + "_избор_на_k.csv", index=False, encoding="utf-8-sig")
+    # Кривата по k се пази както е измерена; избраното k и неговият ARI са
+    # отделни колони. (Първата версия презаписваше колоната по k със ARI на
+    # избраното — кривата изчезваше от файла.)
+    крива = pd.DataFrame(избор_редове or [{"k": k, "ARI при две начални числа": round(ari, 4), "силует": float("nan")}])
+    крива["избрано k"] = k
+    крива["ARI на избраното k"] = round(ari, 4)
+    крива.to_csv(config.paths.resolved("interim") / f"области_избор_на_k_{основа.name.split('_', 2)[-1]}.csv",
+                 index=False, encoding="utf-8-sig")
     say(f"  области: {k} области за {len(таблица):,} публикации; записано в {основа.name}.*")
     return таблица.set_index("item_id")
 
