@@ -43,6 +43,7 @@ import pandas as pd
 
 from .. import viz
 from ..pipeline import AnalysisData
+from ..stats import cluster_ols as _cluster_ols, demean_two_way as _demean_two_way
 from ..topics import ПРАГ, ПРОЗОРЕЦ_Ч, assign_topics
 from .base import Experiment, ExperimentResult, Param
 
@@ -536,35 +537,6 @@ class FixedEffectsExperiment(Experiment):
         return теми
 
 
-def _demean_two_way(
-    y: pd.Series,
-    x: pd.DataFrame,
-    first: pd.Series,
-    second: pd.Series,
-    *,
-    tolerance: float = 1e-9,
-    max_iterations: int = 50,
-) -> tuple[pd.Series, pd.DataFrame]:
-    """Центрира едновременно по две невложени групи — алтерниращи проекции.
-
-    Изважда се средното по първата група, после по втората, и така до сходимост.
-    За вложени групи една обиколка стига; за пресичащи се (тема минава през
-    много медии) трябват няколко. Резултатът е същият, както ако двата набора
-    фиктивни променливи бяха включени в регресията — без да се строи матрица с
-    двеста хиляди колони.
-    """
-    a = first.to_numpy()
-    b = second.astype(str).to_numpy()
-    data = pd.concat([y.rename("__y"), x], axis=1).astype(float)
-    for _ in range(max_iterations):
-        преди = data.to_numpy(copy=True)
-        data = data - data.groupby(a).transform("mean")
-        data = data - data.groupby(b).transform("mean")
-        if np.nanmax(np.abs(data.to_numpy() - преди)) < tolerance:
-            break
-    return data["__y"], data.drop(columns="__y")
-
-
 def _independent_columns(matrix: pd.DataFrame, tolerance: float = 1e-8):
     """Максимално подмножество линейно независими колони, чрез QR с пивотиране.
 
@@ -632,28 +604,4 @@ def _collinearity_report(matrix: pd.DataFrame, dropped: list[str]) -> pd.DataFra
     table = pd.DataFrame(rows)
     return table.sort_values("VIF", ascending=False).reset_index(drop=True)
 
-def _cluster_ols(y: pd.Series, x: pd.DataFrame, clusters: pd.Series, *, absorbed: int = 0) -> dict:
-    """OLS с клъстерирани грешки върху (евентуално центрирани) променливи."""
-    import statsmodels.api as sm
 
-    design = sm.add_constant(x.to_numpy(dtype=float), has_constant="add")
-    fit = sm.OLS(y.to_numpy(dtype=float), design).fit(
-        cov_type="cluster", cov_kwds={"groups": clusters.to_numpy()}
-    )
-
-    # Погълнатите ефекти изразходват степени на свобода, невидими за statsmodels.
-    correction = 1.0
-    if absorbed:
-        n, k = len(y), design.shape[1]
-        correction = float(np.sqrt((n - k) / max(n - k - absorbed + 1, 1)))
-
-    coefficients = pd.DataFrame(
-        {
-            "коефициент": fit.params[1:],
-            "ст. грешка": fit.bse[1:] * correction,
-            "t": fit.tvalues[1:] / correction,
-            "p": fit.pvalues[1:],
-        },
-        index=x.columns,
-    )
-    return {"coefficients": coefficients, "r2": float(fit.rsquared)}

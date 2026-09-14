@@ -325,3 +325,62 @@ def log1p_transform(series: pd.Series) -> pd.Series:
     """log(1+x) за метрики на ангажираност; отрицателните стойности стават NaN."""
     values = pd.to_numeric(series, errors="coerce")
     return np.log1p(values.where(values >= 0))
+
+# --- Фиксирани ефекти: общи за E5 (коефициенти) и E7 (панел) --------------------
+# Живеят тук, а не в един от двата експеримента, защото вторият иначе би внасял
+# от първия — а експериментите са независими модули по устройство.
+
+def demean_two_way(
+    y: pd.Series,
+    x: pd.DataFrame,
+    first: pd.Series,
+    second: pd.Series,
+    *,
+    tolerance: float = 1e-9,
+    max_iterations: int = 50,
+) -> tuple[pd.Series, pd.DataFrame]:
+    """Центрира едновременно по две невложени групи — алтерниращи проекции.
+
+    Изважда се средното по първата група, после по втората, и така до сходимост.
+    За вложени групи една обиколка стига; за пресичащи се (тема минава през
+    много медии) трябват няколко. Резултатът е същият, както ако двата набора
+    фиктивни променливи бяха включени в регресията — без да се строи матрица с
+    двеста хиляди колони.
+    """
+    a = first.to_numpy()
+    b = second.astype(str).to_numpy()
+    data = pd.concat([y.rename("__y"), x], axis=1).astype(float)
+    for _ in range(max_iterations):
+        преди = data.to_numpy(copy=True)
+        data = data - data.groupby(a).transform("mean")
+        data = data - data.groupby(b).transform("mean")
+        if np.nanmax(np.abs(data.to_numpy() - преди)) < tolerance:
+            break
+    return data["__y"], data.drop(columns="__y")
+
+
+def cluster_ols(y: pd.Series, x: pd.DataFrame, clusters: pd.Series, *, absorbed: int = 0) -> dict:
+    """OLS с клъстерирани грешки върху (евентуално центрирани) променливи."""
+    import statsmodels.api as sm
+
+    design = sm.add_constant(x.to_numpy(dtype=float), has_constant="add")
+    fit = sm.OLS(y.to_numpy(dtype=float), design).fit(
+        cov_type="cluster", cov_kwds={"groups": clusters.to_numpy()}
+    )
+
+    # Погълнатите ефекти изразходват степени на свобода, невидими за statsmodels.
+    correction = 1.0
+    if absorbed:
+        n, k = len(y), design.shape[1]
+        correction = float(np.sqrt((n - k) / max(n - k - absorbed + 1, 1)))
+
+    coefficients = pd.DataFrame(
+        {
+            "коефициент": fit.params[1:],
+            "ст. грешка": fit.bse[1:] * correction,
+            "t": fit.tvalues[1:] / correction,
+            "p": fit.pvalues[1:],
+        },
+        index=x.columns,
+    )
+    return {"coefficients": coefficients, "r2": float(fit.rsquared)}
