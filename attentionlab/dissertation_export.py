@@ -267,7 +267,11 @@ def _ordered_ids() -> list[tuple[str, str, object]]:
         ("engagement", ENGAGEMENT_BASED),
     ):
         for cls in classes:
-            order.append((group_key, cls.id, cls))
+            # При „по платформи“ няма пускане без вариант — само разрезите.
+            # Иначе родителят би излязъл като „липсващ“, а старо пускане без
+            # вариант (отпреди обхвата) би се влачило като актуално.
+            if getattr(cls, "platform_scope", "") != "по платформи":
+                order.append((group_key, cls.id, cls))
             for ключ in sorted(k for k in налични if k.startswith(f"{cls.id} · ")):
                 order.append((group_key, ключ, cls))
 

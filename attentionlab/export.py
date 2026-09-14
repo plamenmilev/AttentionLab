@@ -62,7 +62,10 @@ def export_result(
             # LaTeX е удобство, не изискване — CSV вече е записан.
             pass
 
-    figure_folder = config.paths.resolved("figures") / f"{result.experiment_id}{suffix}"
+    # Същото име като папката с таблиците, включително варианта. Без белега
+    # `collect_latest` търсеше `E5·facebook_…` във figures/, намираше само
+    # `E5_…` и фигурите на всеки разрез оставаха извън консолидацията — тихо.
+    figure_folder = config.paths.resolved("figures") / f"{result.experiment_id}{белег}{suffix}"
     for name, figure in result.figures.items():
         viz.save(figure, figure_folder / f"{_slug(name)}.png")
 

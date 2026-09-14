@@ -33,7 +33,11 @@ class ModalityInformativenessExperiment(Experiment):
     )
     modalities = ("текст", "изображение", "метаданни")
     construct = "методологичен"
-    platform_scope = "една платформа"
+    #: Въпросът се задава поотделно във всяка платформа: обединено моделът би
+    #: разпознавал платформата, не медията. Пускачът обхожда трите; при ръчно
+    #: пускане с `--param platform=…` вариантът се задава тук, иначе трите
+    #: пускания получават един ключ и се презаписват в консолидацията.
+    platform_scope = "по платформи"
 
     params = (
         Param(
@@ -210,6 +214,7 @@ class ModalityInformativenessExperiment(Experiment):
                 )
 
         return self._result(
+            variant=options["platform"] if options["platform"] != "всички" else "",
             summary=(
                 f"„{options['target']}“ се разпознава с балансирана точност "
                 f"{full.balanced_accuracy:.3f} "

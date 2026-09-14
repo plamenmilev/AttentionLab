@@ -41,6 +41,18 @@ def пускания(experiments, data, overrides: dict[str, Any] | None = None)
     редове: list[tuple[object, str | None]] = []
     for e in experiments:
         има_параметър = any(p.name == "platform" for p in e.params)
+        # „По платформи“: поотделно във всяка, без обединено. Изрично поискана
+        # платформа пак изключва цикъла.
+        if (
+            getattr(e, "platform_scope", "") == "по платформи"
+            and има_параметър
+            and not ако_поискана
+            and len(налични) >= 2
+        ):
+            for платформа in налични:
+                if len(data.frame[data.frame["platform"] == платформа]) >= 500:
+                    редове.append((e, платформа))
+            continue
         if (
             getattr(e, "platform_scope", "") != "обединен"
             or not има_параметър
