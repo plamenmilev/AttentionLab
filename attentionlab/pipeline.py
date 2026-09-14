@@ -141,6 +141,9 @@ TEASING = [
 
 CONSTRUCT_INDICES: dict[str, list[str]] = {
     "когнитивно натоварване": TEXT_FEATURE_GROUPS["load"],
+    # Трудност, не дължина (З-9): отделен конструкт, до стария — сравнение, не
+    # замяна. Съставките са в `features/text.py`, група „difficulty“.
+    "когнитивна трудност": TEXT_FEATURE_GROUPS["difficulty"],
     "въпросна рамка": INTERROGATIVE,
     "подмамване": TEASING,
     "негативност": ["t_negative"],

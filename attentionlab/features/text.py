@@ -35,6 +35,20 @@ TEXT_FEATURE_GROUPS: dict[str, list[str]] = {
         "t_comma_density",
         "t_subordination",
     ],
+    # Трудност, не дължина (З-9). „Натоварването“ по-горе е дължинно — LIX,
+    # дълги думи, изречения; то не улавя понятийната трудност и отпадането на
+    # обърнатото U при него не бива да се чете като отпадане на явлението. Тук
+    # са трите мерки за трудност, изпълними с наличното: гъстота на числа, дати
+    # и мерни единици; гъстота на собствени имена (евристика по главна буква
+    # извън началото — не е разпознаване на именувани обекти); дял леми извън
+    # ядрото на речника на корпуса (`lemma_frequency.ЯДРО`). Двете неизпълними
+    # без външни ресурси — абстрактни съществителни и дълбочина на подчиненост —
+    # не са тук и това е записано в задачата, не премълчано.
+    "difficulty": [
+        "t_numeric_density",
+        "t_proper_density",
+        "t_rare_lemma_share",
+    ],
     # Разделено на две, както конструктите в `pipeline.CONSTRUCT_INDICES`:
     # въпросителното заглавие е стандартният формат на обяснителната
     # журналистика, а недоизказването е примамка. Слети, те дават невярна
@@ -93,6 +107,17 @@ _EMOJI_RE = re.compile(
     "]",
     flags=re.UNICODE,
 )
+# Числа, дати, проценти и мерни единици: „5,3%“, „12 млн. лв.“, „2024 г.“, „150 km“.
+_NUMERIC = re.compile(
+    r"\d+(?:[.,]\d+)?\s*(?:%|лв\.?|евро|€|\$|млн\.?|млрд\.?|хил\.?|км|km|м\b|кг|kg|"
+    r"г\.|ч\.|мин\.?|сек\.?|°|градус[аи]?)?|\b\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?\b",
+    re.IGNORECASE | re.UNICODE,
+)
+# Дума с главна буква, която не е в началото на изречение, или изцяло с главни
+# (ДПС, НАТО). Евристика за собствено име — същата, която лематизацията в A1
+# ползва, за да подмине имената. Не е разпознаване на именувани обекти.
+_CAPITALISED = re.compile(r"(?<![.!?…]\s)(?<!^)\b[А-ЯA-Z][а-яa-z]{2,}\b|\b[А-ЯA-Z]{2,}\b", re.UNICODE)
+
 # Подчинителни съюзи — груб, но езиково-агностичен индикатор за сложен синтаксис.
 _SUBORDINATORS = re.compile(
     r"(?<!\w)(?:който|която|което|които|че|защото|тъй като|въпреки|ако|докато|"
@@ -184,6 +209,10 @@ def _features_for(title: str, body: str, language: str) -> dict[str, float]:
         "t_lix": n_words / n_sentences + 100.0 * long_words / n_words,
         "t_comma_density": full.count(",") / n_sentences,
         "t_subordination": len(_SUBORDINATORS.findall(full)) / n_sentences,
+        # --- трудност (З-9): върху заглавието, на дума ---
+        "t_numeric_density": len(_NUMERIC.findall(title)) / n_title_words,
+        "t_proper_density": _proper_density(title, n_title_words),
+        "t_rare_lemma_share": _rare_lemma_share(title),
         # --- любопитство / информационна празнина ---
         "t_has_question": float("?" in title),
         "t_question_word": sum(1 for w in lowered_title if w in question_words) / n_title_words,
@@ -239,6 +268,30 @@ def _features_for(title: str, body: str, language: str) -> dict[str, float]:
         )
     )
     return features
+
+
+def _proper_density(title: str, n_title_words: int) -> float:
+    """Дял думи с главна буква извън началото на изречение (или изцяло главни)."""
+    if not title:
+        return 0.0
+    хитове = _CAPITALISED.findall(title)
+    # Първата дума на заглавието е с главна буква по правило — не се брои,
+    # освен ако е изцяло с главни (съкращение).
+    първа = title.split()[0] if title.split() else ""
+    if първа in хитове and not (len(първа) >= 2 and първа.isupper()):
+        хитове.remove(първа)
+    return len(хитове) / n_title_words
+
+
+def _rare_lemma_share(title: str) -> float:
+    """Дял на лемите в заглавието извън ядрото на речника на корпуса."""
+    from ..lemma_frequency import лематизирай, ядро
+
+    леми = лематизирай(title)
+    if not леми:
+        return 0.0
+    ядрени = ядро()
+    return sum(1 for л in леми if л not in ядрени) / len(леми)
 
 
 def _stem_share(text: str, language: str, category: str, n_words: int) -> float:

@@ -22,6 +22,12 @@ from .base import Experiment, ExperimentResult, Param
 
 LOAD_FEATURES = TEXT_FEATURE_GROUPS["load"]
 
+#: Мерките за трудност (З-9): числа/дати/единици, собствени имена, редки леми.
+#: Съставният индекс „трудност“ е средното на стандартизираните три — стандартизацията
+#: е върху таблицата на пускането, както при конструктите в `pipeline`.
+DIFFICULTY_FEATURES = TEXT_FEATURE_GROUPS.get("difficulty", [])
+СЪСТАВЕН_ИНДЕКС = "трудност (съставен)"
+
 
 class CognitiveLoadExperiment(Experiment):
     id = "E3"
@@ -108,7 +114,7 @@ class CognitiveLoadExperiment(Experiment):
 
         # Корелации на всички признаци за натоварване — с корекция за множественост.
         rows = []
-        for feature in LOAD_FEATURES:
+        for feature in LOAD_FEATURES + DIFFICULTY_FEATURES:
             if feature not in frame.columns or frame[feature].nunique(dropna=True) <= 1:
                 continue
             result = correlation(
@@ -132,8 +138,30 @@ class CognitiveLoadExperiment(Experiment):
                 correlations["p (коригирано)"] < self.config.stats.alpha
             )
 
+        # --- Обърнато-U по индекс (З-9) ---------------------------------------
+        # Хипотезата е отхвърлена при LIX върху заглавие — дължинен индекс, който
+        # не улавя понятийната трудност. Тук същата спецификация се повтаря за
+        # всеки индекс, включително трите мерки за трудност и съставния им, и
+        # старият остава в таблицата: сравнение, не замяна.
+        по_индекс = _по_индекс(frame, target_column, bool(options["control_outlet"]), self.config.stats.alpha)
+
+        трудност_бележка = ""
+        if not по_индекс.empty and СЪСТАВЕН_ИНДЕКС in set(по_индекс["индекс"]):
+            ред_тр = по_индекс.set_index("индекс").loc[СЪСТАВЕН_ИНДЕКС]
+            ред_lix = по_индекс.set_index("индекс").loc["t_lix"] if "t_lix" in set(по_индекс["индекс"]) else None
+            трудност_бележка = (
+                "Обърнато-U по индекс (З-9): при съставния индекс за трудност (числа, собствени "
+                f"имена, редки леми) квадратичният член е β₂ = {ред_тр['β₂']:+.5f} (p = {ред_тр['p (β₂)']:.3g}), "
+                f"ΔR² = {ред_тр['ΔR² (квадратичен − линеен)']:.5f}, връх {'вътре' if ред_тр['връх в обхвата'] else 'извън'} обхвата; "
+                + (f"при LIX — β₂ = {ред_lix['β₂']:+.5f}, ΔR² = {ред_lix['ΔR² (квадратичен − линеен)']:.5f}. " if ред_lix is not None else "")
+                + "Отпадането на обърнатото U при дължинния индекс "
+                + ("се повтаря и при мерките за трудност." if not bool(ред_тр["обърнато-U (съдържателно)"]) else
+                   "НЕ се повтаря при трудността — явлението е скрито от избора на мярка.")
+            )
+
         tables = {
             "Спецификации на връзката": comparison,
+            "Обърнато-U по индекс": по_индекс,
             "Корелации на признаците за натоварване": correlations,
         }
 
@@ -190,6 +218,9 @@ class CognitiveLoadExperiment(Experiment):
                 "стотици хиляди наблюдения не е доказателство за форма на връзката."
             )
 
+        if трудност_бележка:
+            notes.append(трудност_бележка)
+
         return self._result(
             summary=(
                 f"{verdict}: R²(линеен) = {linear['r2']:.4f}, "
@@ -210,6 +241,43 @@ class CognitiveLoadExperiment(Experiment):
             notes=notes,
             params=options,
         )
+
+
+def _по_индекс(frame: pd.DataFrame, target_column: str, control_outlet: bool, alpha: float) -> pd.DataFrame:
+    """Линейна и квадратична спецификация за всеки индекс на натоварване/трудност."""
+    индекси = [c for c in LOAD_FEATURES + DIFFICULTY_FEATURES if c in frame.columns]
+    работна = frame[индекси + [target_column, "outlet_name"]].dropna(subset=[target_column]).copy()
+    налични_тр = [c for c in DIFFICULTY_FEATURES if c in работна.columns]
+    if налични_тр:
+        блок = работна[налични_тр]
+        работна[СЪСТАВЕН_ИНДЕКС] = ((блок - блок.mean()) / блок.std().replace(0, np.nan)).mean(axis=1)
+        индекси = индекси + [СЪСТАВЕН_ИНДЕКС]
+    редове = []
+    for индекс in индекси:
+        част = работна[[индекс, target_column, "outlet_name"]].dropna()
+        if len(част) < 60 or част[индекс].nunique() <= 2:
+            continue
+        x = част[индекс].to_numpy(dtype=float)
+        y = част[target_column].to_numpy(dtype=float)
+        if control_outlet:
+            y = y - част.groupby("outlet_name")[target_column].transform("mean").to_numpy()
+            x = x - част.groupby("outlet_name")[индекс].transform("mean").to_numpy()
+        linear, quadratic, _ = _fit_specifications(x, y)
+        делта = quadratic["r2"] - linear["r2"]
+        значим = quadratic["beta2"] < 0 and quadratic["p2"] < alpha and _peak_inside_range(quadratic, x)
+        редове.append({
+            "индекс": индекс,
+            "група": "трудност" if индекс in DIFFICULTY_FEATURES or индекс == СЪСТАВЕН_ИНДЕКС else "натоварване (дължина)",
+            "n": len(част),
+            "β₁": round(linear["beta1"], 6),
+            "β₂": round(quadratic["beta2"], 6),
+            "p (β₂)": quadratic["p2"],
+            "ΔR² (квадратичен − линеен)": round(делта, 6),
+            "връх в обхвата": bool(_peak_inside_range(quadratic, x)),
+            "обърнато-U (формално)": bool(значим),
+            "обърнато-U (съдържателно)": bool(значим and делта >= 0.001),
+        })
+    return pd.DataFrame(редове)
 
 
 def _fit_specifications(x: np.ndarray, y: np.ndarray) -> tuple[dict, dict, pd.DataFrame]:

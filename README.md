@@ -577,6 +577,7 @@ python -m attentionlab.youtube_descriptions --all --attach
 | `attentionlab/topics.py` | вериги от заглавия по тема — общи за S5 и E5, запазени по `item_id` |
 | `attentionlab/manual_checks.py` | извадки за ръчни проверки (З-5) — редове на ниво публикация в `outputs/проверки/`, извън консолидацията |
 | `attentionlab/collection_report.py` | успеваемост на събирането по източник (З-6) — YouTube и Facebook; за уеб няма дневник |
+| `attentionlab/lemma_frequency.py` | референтен честотен речник на лемите (ядро от 10 000) — опора за `t_rare_lemma_share` |
 | `attentionlab/pipeline.py` | сглобяване на аналитичната таблица |
 | `attentionlab/modeling.py` | обучение, разделяне, оценка |
 | `attentionlab/stats.py` | bootstrap, пермутации, размер на ефекта |
