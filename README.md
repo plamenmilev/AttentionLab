@@ -91,8 +91,11 @@ Facebook идва от
 
 Общо **4 105 279** наблюдения и 53 признака в аналитичната таблица.
 
-Плюс 90 136 thumbnail файла в `data/raw/youtube/thumbnails/<сорс>/<video_id>.jpg`
-— покриват целия YouTube корпус.
+Плюс миниатюри в `data/raw/youtube/thumbnails/<сорс>/<video_id>.jpg` за **87 998
+от 88 494** видеа (99.44%). Липсващите 496 са същите, за които API-то не връща
+нито гледания, нито описание — изтрити, скрити или частни видеа, за които няма
+какво да се свали. Таблицата по канал е в пускането „Събиране“
+(`attentionlab/collection_report.py`).
 
 **Уеб и Facebook покриват едни и същи четиринайсет медии**; YouTube — единайсет
 от тях. Извън общото ядро остават три случая, и трите по една и съща причина:
@@ -573,6 +576,7 @@ python -m attentionlab.youtube_descriptions --all --attach
 | `attentionlab/embeddings.py` | ембединги + кеш (текст и CLIP) |
 | `attentionlab/topics.py` | вериги от заглавия по тема — общи за S5 и E5, запазени по `item_id` |
 | `attentionlab/manual_checks.py` | извадки за ръчни проверки (З-5) — редове на ниво публикация в `outputs/проверки/`, извън консолидацията |
+| `attentionlab/collection_report.py` | успеваемост на събирането по източник (З-6) — YouTube и Facebook; за уеб няма дневник |
 | `attentionlab/pipeline.py` | сглобяване на аналитичната таблица |
 | `attentionlab/modeling.py` | обучение, разделяне, оценка |
 | `attentionlab/stats.py` | bootstrap, пермутации, размер на ефекта |
