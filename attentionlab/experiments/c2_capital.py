@@ -321,13 +321,17 @@ class CognitiveCapitalExperiment(Experiment):
                     surface = attention - (le * mesh_e**2 + ld * mesh_d**2)
                     index = np.unravel_index(np.argmax(surface), surface.shape)
                     # Оптимум на ръба на мрежата не е оптимум, а граница на
-                    # търсенето: при λ_E = 0 аналитичното решение е E* = 3.7 SD,
-                    # тъй че максимумът пада на 98-ия персентил и се чете като
-                    # „оптимален интензитет 1.8 SD“. Такива редове се маркират
-                    # и не влизат в разброса.
+                    # търсенето: при малко λ_E стационарната точка на N(E, Δ)
+                    # лежи далеч извън наблюдавания диапазон, тъй че максимумът
+                    # пада на крайния персентил и би се чел като „оптимален
+                    # интензитет“. Такива редове се маркират и не влизат в
+                    # разброса. Самата стационарна точка се смята от текущите
+                    # коефициенти — изписана на ръка, тя остаряваше при смяна
+                    # на скàлата (Д-1 от сверката на 15.09.2026).
                     на_ръба = bool(
                         mesh_e[index] >= grid_e[-2] or mesh_e[index] <= grid_e[1]
                     )
+                    стационарна = _stationary_point(coefficients, le, ld)
                     rows.append(
                         {
                             "λ_E": le,
@@ -336,6 +340,9 @@ class CognitiveCapitalExperiment(Experiment):
                             "оптимален Δ": round(float(mesh_d[index]), 3),
                             "N в оптимума": round(float(surface[index]), 4),
                             "на ръба на мрежата": на_ръба,
+                            "аналитичен E*": (
+                                round(стационарна[0], 3) if стационарна else None
+                            ),
                         }
                     )
             sensitivity = pd.DataFrame(rows)
@@ -358,13 +365,28 @@ class CognitiveCapitalExperiment(Experiment):
             )
             на_ръба = sensitivity[sensitivity["на ръба на мрежата"]]
             if not на_ръба.empty:
+                λ_на_ръба = sorted(на_ръба["λ_E"].unique())
+                аналитични = на_ръба["аналитичен E*"].dropna()
+                if len(λ_на_ръба) == 1:
+                    къде = f"всичките при λ_E = {λ_на_ръба[0]:g}"
+                else:
+                    къде = "при λ_E = " + ", ".join(f"{λ:g}" for λ in λ_на_ръба)
+                if аналитични.empty:
+                    решение = "аналитичното решение няма вътрешен максимум"
+                elif аналитични.nunique() == 1:
+                    решение = f"аналитичното решение е E* = {аналитични.iloc[0]:+.2f} SD"
+                else:
+                    решение = (
+                        f"аналитичното решение е E* от {аналитични.min():+.2f} до "
+                        f"{аналитични.max():+.2f} SD според λ_Δ"
+                    )
                 notes.append(
                     f"⚠ {len(на_ръба)} от {len(sensitivity)} комбинации дават "
-                    "максимум на ръба на мрежата (всичките при λ_E = 0, където "
-                    "аналитичното решение е E* = 3.7 SD, далеч извън наблюдавания "
-                    "диапазон). Тези стойности не са оптимуми, а границата на "
-                    "търсенето, и не влизат в разброса по-горе. Ако се броят, "
-                    "разликата изглежда почти двойно по-голяма."
+                    f"максимум на ръба на мрежата ({къде}, където {решение}, "
+                    f"срещу наблюдаван диапазон до {grid_e[-1]:+.2f} SD). Тези "
+                    "стойности не са оптимуми, а границата на търсенето, и не влизат "
+                    "в разброса по-горе. Ако се броят, разликата изглежда почти "
+                    "двойно по-голяма."
                 )
 
             matrix = sensitivity.pivot(index="λ_E", columns="λ_Δ", values="оптимален E")
@@ -441,6 +463,33 @@ def _fit_attention(frame: pd.DataFrame) -> tuple[dict[str, float], pd.DataFrame,
         }
     )
     return coefficients, table, float(fit.rsquared)
+
+
+def _stationary_point(
+    coefficients: dict[str, float], λ_e: float, λ_d: float
+) -> tuple[float, float] | None:
+    """Стационарната точка на N(E, Δ) = A(E, Δ) − λ_E·E² − λ_Δ·Δ².
+
+    Решава ∂N/∂E = 0 и ∂N/∂Δ = 0 — линейна система 2×2:
+
+        2(β_E² − λ_E)·E + β_E×Δ·Δ = −β_E
+        β_E×Δ·E + 2(β_Δ² − λ_Δ)·Δ = −β_Δ
+
+    Връща None при изродена система. Точката е максимум само ако хесианът е
+    отрицателно определен; тук се ползва за диагностика на ръба на мрежата,
+    не като препоръка.
+    """
+    a = np.array(
+        [
+            [2.0 * (coefficients["E²"] - λ_e), coefficients["E×Δ"]],
+            [coefficients["E×Δ"], 2.0 * (coefficients["Δ²"] - λ_d)],
+        ]
+    )
+    b = -np.array([coefficients["E"], coefficients["Δ"]])
+    if abs(np.linalg.det(a)) < 1e-12:
+        return None
+    e_star, d_star = np.linalg.solve(a, b)
+    return float(e_star), float(d_star)
 
 
 def _attention_surface(

@@ -17,6 +17,17 @@ import pandas as pd
 from ..config import Config, get_config
 from ..pipeline import AnalysisData
 
+
+def брой(value: float | int) -> str:
+    """Цяло число с интервал за хилядите: 49 443, не 49,443.
+
+    Ползва се в бележките. Бележката е изречение и запетаите в него са
+    пунктуация — форматира се числото, не текстът около него. Прилагането на
+    ``.replace(",", " ")`` върху цялата бележка изтри запетаите в 22 бележки на
+    E5 и E6 (Д-2 от сверката на 15.09.2026).
+    """
+    return f"{int(value):,}".replace(",", " ")
+
 ParamKind = Literal["int", "float", "bool", "select", "multiselect", "text"]
 
 
