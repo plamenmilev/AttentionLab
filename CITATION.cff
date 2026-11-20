@@ -14,16 +14,20 @@ authors:
 repository-code: 'https://github.com/plamenmilev/AttentionLab'
 abstract: >-
   Research software for multimodal analysis of the returns to cognitive
-  encoding in the digital attention economy. It collects publications from
-  news outlets across three platform environments (web, Facebook, YouTube),
-  reduces them to a single analytical schema, operationalises seven cognitive
-  constructs for Bulgarian, computes textual, visual and multimodal
-  representations, links the same message across environments, and executes
-  twenty-three named experiments. Each experiment is a separate module whose
-  experiment code is declared inside it, so that a figure cited in the
-  dissertation names an executable module. The corpus is not distributed; a
-  synthetic data generator with known planted effects allows the procedures
-  themselves to be verified without any data.
+  encoding in the digital attention economy. It integrates publications from
+  news outlets across three platform environments (web, Facebook, YouTube)
+  and reduces them to a single analytical schema. Web publications are
+  collected beforehand with a separate tool by the same author, which is not
+  part of this software; Facebook data are imported from Meta Content Library
+  exports, and YouTube data are collected through the YouTube Data API. The
+  software operationalises seven cognitive constructs for Bulgarian, computes
+  textual, visual and multimodal representations, links the same message
+  across environments, and executes twenty-three named experiments. Each
+  experiment is a separate module whose experiment code is declared inside
+  it, so that a figure cited in the dissertation names an executable module.
+  The corpus is not distributed; a synthetic data generator with known
+  planted effects allows the procedures themselves to be verified without
+  any data.
 keywords:
   - attention economy
   - multimodal analysis
