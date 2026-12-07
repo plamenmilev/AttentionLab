@@ -19,11 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-NOTE ON DATA. This licence covers the source code only. The corpus analysed
-with this software (web publications, Facebook and YouTube data) is NOT
-distributed with the repository and is NOT covered by this licence. It was
-collected from third-party sites and platform interfaces under terms that do
-not permit redistribution.
