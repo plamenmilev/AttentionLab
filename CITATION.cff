@@ -24,7 +24,7 @@ abstract: >-
   textual, visual and multimodal representations, links the same message
   across environments, and executes twenty-three named experiments. Each
   experiment is a separate module whose experiment code is declared inside
-  it, so that a figure cited in the dissertation names an executable module.
+  it, so that a figure cited in the research names an executable module.
   The corpus is not distributed; a synthetic data generator with known
   planted effects allows the procedures themselves to be verified without
   any data.
